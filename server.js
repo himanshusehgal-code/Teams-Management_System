@@ -138,10 +138,20 @@ async function initializeDemo() {
   if (!DEMO_MODE) return;
   await store.init();
   const existing = await store.get('meta');
-  if (existing && existing.setup && existing.setup.done) return;
-
   const password = process.env.DEMO_ADMIN_PASSWORD || 'demo@1234';
   const username = (process.env.DEMO_ADMIN_USERNAME || 'demo').trim().toLowerCase();
+  if (existing && existing.setup && existing.setup.done) {
+    // Re-apply the configured demo password on startup so it can be rotated
+    // safely by changing the demo service environment variable.
+    const users = (await store.get('employees')) || [];
+    const admin = users.find(user => (user.email || '').toLowerCase() === username);
+    if (admin) {
+      admin.salt = crypto.randomBytes(16).toString('hex');
+      admin.hash = hash(password, admin.salt);
+      await store.set('employees', users);
+    }
+    return;
+  }
   const makeUser = (name, role, team, manager, email, pw) => {
     const user = { name, role, team, manager: manager || '', shiftStart: '09:00', shiftEnd: '18:00', lunch: '13:00', email, mobile: '' };
     if (pw) { user.salt = crypto.randomBytes(16).toString('hex'); user.hash = hash(pw, user.salt); }
