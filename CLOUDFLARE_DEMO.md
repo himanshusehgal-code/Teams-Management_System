@@ -52,7 +52,7 @@ These are public demo credentials only. Never reuse them in production.
 ## 5. Role permissions in this demo
 
 - **User**: sees assigned, validation-related, or created tasks; can plan/start/submit their own assigned work and comment on visible tasks. The Delegate screen is not available.
-- **Manager**: sees the manager's team and direct-report work; may create tasks for their own team/direct reports when Manager Access is enabled. As in Ver34, the Manager is locked as the Validator on tasks they delegate.
+- **Manager**: sees their own and direct-report work; may create tasks for direct reports when Manager Access is enabled. As in Ver34, the Manager is locked as the Validator on tasks they delegate.
 - **MDO**: sees the MDO work queue and own assigned/validation tasks; can progress work assigned to them and validate tasks when they are the Validator. The Delegate screen is not available.
 - **Management**: full workspace visibility; can assign tasks across teams, manage the team roster, holidays, manager delegation access, and recurring-task masters.
 
