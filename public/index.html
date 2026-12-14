@@ -356,7 +356,7 @@ document.addEventListener('input',ev=>{const a=ev.target.dataset.act;if(a==='fca
 document.addEventListener('change',ev=>{const a=ev.target.dataset.act;if(a==='fcalc')calc();if(a==='ftype')$('#f-rec').hidden=ev.target.value!=='Recurring'});
 (async()=>{try{STATUS=await api('GET','/api/status')}catch(e){STATUS=null}
  if(!STATUS){load();if(!S.demo)S=seed();try{me=S.employees.find(e=>e.name===localStorage.getItem('tms.me'))||null}catch(e){}render();return}
- S=empty();S.setup=STATUS.setup?{done:true,backend:STATUS.storage==='sqlite'?'sqlite':'postgres',size:'1-10'}:null;if(STATUS.demo)S.demo=true;
+ S=empty();S.setup=STATUS.setup?{done:true,backend:STATUS.storage==='sqlite'?'sqlite':'postgres',size:'1-10'}:null;
  try{tok=localStorage.getItem('tms.token')}catch(e){}
  if(STATUS.setup&&tok){try{await pull()}catch(e){tok=null}}
  render();
