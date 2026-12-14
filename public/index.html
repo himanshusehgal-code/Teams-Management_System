@@ -287,11 +287,11 @@ function WACT(a,b){
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.login')){const b=document.querySelector('.login [data-act=dologin],.login [data-act=doactivate]');if(b)b.click()}});
 const V={
 dashboard(){const t=visible(),c=s=>t.filter(x=>x.status===s).length,od=t.filter(late).length,done=t.filter(x=>x.status==='Completed'),ot=done.filter(x=>x.done<=x.end).length;
- const people=(isAdmin()?S.employees:isMgr()?S.employees.filter(e=>e.team===me.team||e.manager===me.name||e.name===me.name):isMdo()?S.employees.filter(e=>e.team==='MDO'):S.employees.filter(e=>e.name===me.name));
+ const people=(isAdmin()?S.employees:isMgr()?S.employees.filter(e=>e.manager===me.name||e.name===me.name):isMdo()?S.employees.filter(e=>e.team==='MDO'):S.employees.filter(e=>e.name===me.name));
  return`<h1>Hello, ${esc(me.name.split(' ')[0])}</h1><p class="mute">${isAdmin()?'All teams and departments':isMgr()?esc(me.team)+' team':isMdo()?'MDO work queue':'Your assigned tasks'} at a glance.</p>
  <div class="stats">${[['Scope of Work','To plan'],['Pending','In progress'],['To Be Validated','Awaiting review']].map(s=>`<div class="card stat"><b>${c(s[0])}</b>${s[1]}</div>`).join('')}<div class="card stat"><b style="color:var(--bad)">${od}</b>Overdue</div><div class="card stat"><b>${done.length?Math.round(ot/done.length*100)+'%':'–'}</b>Done on time</div></div>
  <div class="card"><h2>Workload by person</h2><div class="scroll"><table class="tbl"><tr><th>Person</th><th>Open</th><th>Overdue</th><th>Hours assigned</th><th>Shift</th></tr>${people.map(p=>{const o=t.filter(x=>x.doer===p.name&&!['Completed','Invalid'].includes(x.status));return`<tr><td>${esc(p.name)}</td><td>${o.length}</td><td>${o.filter(late).length}</td><td>${hm(o.reduce((a,x)=>a+x.lead,0))}</td><td class="mute">${p.shiftStart}–${p.shiftEnd}</td></tr>`}).join('')}</table></div></div>`},
-delegate(){const targets=isAdmin()?S.employees:S.employees.filter(e=>e.team===me.team||e.manager===me.name||e.name===me.name);
+delegate(){const targets=isAdmin()?S.employees:S.employees.filter(e=>e.manager===me.name||e.name===me.name);
  return`<h1>Delegate a task</h1><p class="mute">The end date is worked out from the doer’s shift, lunch and holidays.</p>${!isAdmin()&&!(isMgr()&&S.managerAccess)?'<p class="sm" style="color:var(--warn)">Assigning to others is turned off for you, so tasks go to yourself.</p>':''}
  <div class="card" style="max-width:720px"><label for="f-title">Task title</label><input id="f-title" required><label for="f-desc">Description</label><textarea id="f-desc" rows="3"></textarea>
  <div class="row"><div><label for="f-type">Type</label><select id="f-type" data-act="ftype"><option>One-Time</option><option>Recurring</option></select></div>
