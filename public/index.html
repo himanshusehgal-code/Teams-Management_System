@@ -355,10 +355,10 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
 document.addEventListener('input',ev=>{const a=ev.target.dataset.act;if(a==='fcalc')calc()});
 document.addEventListener('change',ev=>{const a=ev.target.dataset.act;if(a==='fcalc')calc();if(a==='ftype')$('#f-rec').hidden=ev.target.value!=='Recurring'});
 (async()=>{try{STATUS=await api('GET','/api/status')}catch(e){STATUS=null}
- if(!STATUS){load();if(!S.demo)S=seed();try{me=S.employees.find(e=>e.name===localStorage.getItem('tms.me'))||null}catch(e){}render();return}
+ if(!STATUS){const a=$('#app');a.innerHTML='<div class="login"><h1>Demo service unavailable</h1><p class="mute">The Cloudflare Worker API could not connect. Check that the D1 database binding is named <b>DB</b>, the database ID is correct, and the Worker has been redeployed.</p><button class="btn" style="margin-top:1rem;width:100%" onclick="location.reload()">Retry connection</button></div>';return}
  S=empty();S.setup=STATUS.setup?{done:true}:null;
  try{tok=localStorage.getItem('tms.token')}catch(e){}
- if(STATUS.setup&&tok){try{await pull()}catch(e){tok=null}}
+ if(STATUS.setup&&tok){try{await pull()}catch(e){tok=null;try{localStorage.removeItem('tms.token')}catch(_){}}}
  render();
  setInterval(()=>{const t=(document.activeElement||{}).tagName;if(tok&&!S.demo&&!document.hidden&&!$('#dlg').open&&!/INPUT|TEXTAREA|SELECT/.test(t))pull().then(render).catch(()=>{})},30000)})();
 </script>
