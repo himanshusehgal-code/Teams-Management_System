@@ -254,3 +254,25 @@ TMS includes a ready-to-deploy [`render.yaml`](render.yaml) blueprint:
 4. Set your environment variables (`STORAGE`, `DATABASE_URL`, or `SHEET_ID` / `GOOGLE_SERVICE_ACCOUNT_JSON`).
 5. Ensure `JWT_SECRET` is set to a long random hexadecimal string so user sessions persist across restarts.
 6. Deploy and access your live application!
+
+
+## Isolated SQLite Demo Deployment
+
+The demo must run as a **separate service/instance** from production. Set `DEMO_MODE=true` only on that demo instance. The demo server forces the SQLite adapter before loading any saved storage configuration, creates its database at `DEMO_SQLITE_PATH`, seeds sample users/tasks once, and blocks setup or storage reconfiguration. Production continues to use its own `STORAGE=postgres` / `DATABASE_URL` (or its existing production backend); no demo login is routed to production storage.
+
+Default demo admin credentials:
+- Username: `demo`
+- Password: `demo@1234`
+
+The password is salted and hashed in the database. Change the demo service's `DEMO_ADMIN_PASSWORD` environment variable to use a different password. The demo username is configured by `DEMO_ADMIN_USERNAME`.
+
+### Render demo service
+Create a second Render Web Service using the demo configuration in `render.demo.yaml` (do not replace the production service). Use Node.js 22.16.0 or newer, `npm ci` as the build command, and `npm start` as the start command. Attach a persistent disk mounted at `/var/data` and set:
+```env
+DEMO_MODE=true
+DEMO_SQLITE_PATH=/var/data/demo.sqlite
+DEMO_ADMIN_USERNAME=demo
+DEMO_ADMIN_PASSWORD=demo@1234
+JWT_SECRET=<generate-a-unique-random-secret>
+```
+A persistent disk is necessary because Render's ephemeral filesystem does not preserve SQLite data across service replacement/redeploy. Keep the demo disk and production database separate. SQLite database/WAL files and the local data directory are excluded by `.gitignore`.

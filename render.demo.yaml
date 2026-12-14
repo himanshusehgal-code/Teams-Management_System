@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: team-management-demo
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: team-management-demo-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_SQLITE_PATH
+        value: /var/data/demo.sqlite
+      - key: DEMO_ADMIN_USERNAME
+        value: demo
+      - key: DEMO_ADMIN_PASSWORD
+        value: demo@1234
+      - key: JWT_SECRET
+        generateValue: true
