@@ -176,23 +176,75 @@ function canCreateTask(state, user, task) {
 function canEditTask(state, user, task) {
   if (isManagement(user)) return true;
   if (!canViewTask(state, user, task)) return false;
-  if (user.role === "Manager") return true;
-  if (user.role === "MDO") return norm(task.team) === "mdo" ||
-    norm(task.doer) === norm(user.name) || norm(task.validator) === norm(user.name);
   return norm(task.doer) === norm(user.name) || norm(task.validator) === norm(user.name);
 }
 function visibleEmployees(state, user) {
   if (isManagement(user)) return state.employees;
+  const validatorRoles = e => ["Manager", "MDO", "Management", "Admin"].includes(e.role);
+  let visible;
   if (user.role === "Manager") {
     const reports = directReports(state, user);
-    return state.employees.filter(e => norm(e.name) === norm(user.name) ||
-      reports.has(norm(e.name)) || norm(e.team) === norm(user.team) || isManagement(e));
+    visible = state.employees.filter(e => norm(e.name) === norm(user.name) ||
+      reports.has(norm(e.name)) || norm(e.team) === norm(user.team) || validatorRoles(e));
+  } else if (user.role === "MDO") {
+    visible = state.employees.filter(e => norm(e.team) === "mdo" ||
+      norm(e.name) === norm(user.name) || validatorRoles(e));
+  } else {
+    // Users only see themselves plus the limited validator directory.
+    visible = state.employees.filter(e => norm(e.name) === norm(user.name) || validatorRoles(e));
   }
-  if (user.role === "MDO") {
-    return state.employees.filter(e => norm(e.team) === "mdo" ||
-      norm(e.name) === norm(user.name) || e.role === "Manager" || isManagement(e));
+  return visible;
+}
+function publicEmployee(viewer, employee) {
+  const result = cleanUser(employee);
+  if (!isManagement(viewer)) {
+    result.email = "";
+    result.mobile = "";
   }
-  return state.employees.filter(e => norm(e.name) === norm(user.name));
+  return result;
+}
+function changedKeys(before, after) {
+  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
+  return [...keys].filter(key => JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]));
+}
+function validCommentAppend(before = [], after = [], user) {
+  if (!Array.isArray(before) || !Array.isArray(after) || after.length < before.length) return false;
+  for (let i = 0; i < before.length; i++) {
+    if (JSON.stringify(before[i]) !== JSON.stringify(after[i])) return false;
+  }
+  return after.slice(before.length).every(comment => comment && comment.by === user.name &&
+    typeof comment.x === "string" && comment.x.trim().length > 0);
+}
+function mayUpdateTask(state, user, before, after) {
+  if (isManagement(user)) return true;
+  const changed = changedKeys(before, after);
+  const commentChanged = changed.includes("comments");
+  if (commentChanged && !validCommentAppend(before.comments || [], after.comments || [], user)) return false;
+  const otherChanges = changed.filter(key => key !== "comments");
+  if (!otherChanges.length) return !changed.length || commentChanged;
+
+  const doer = norm(before.doer) === norm(user.name);
+  const validator = norm(before.validator) === norm(user.name);
+  if (doer) {
+    if (otherChanges.some(key => !["status", "done", "doerRemarks", "doerAttachments"].includes(key))) return false;
+    if (otherChanges.includes("status")) {
+      const transitions = {
+        "Scope of Work": "Planned",
+        "Planned": "Pending",
+        "Pending": "To Be Validated"
+      };
+      if (transitions[before.status] !== after.status) return false;
+    }
+    return true;
+  }
+  if (validator) {
+    if (otherChanges.some(key => !["status", "lead", "end", "validationStatus", "validatorRemarks"].includes(key))) return false;
+    if (otherChanges.includes("status") &&
+      !(before.status === "To Be Validated" && ["Completed", "Invalid", "Pending"].includes(after.status))) return false;
+    if (otherChanges.includes("lead") && Number(after.lead) < Number(before.lead)) return false;
+    return true;
+  }
+  return otherChanges.length === 0;
 }
 function findUser(state, id) {
   const value = norm(id);
@@ -275,7 +327,7 @@ async function handleApi(request, env) {
     const state = await loadState(env);
     const user = await authenticatedUser(request, env, state);
     if (!user) return json({ error: "Please sign in again." }, 401);
-    const employees = visibleEmployees(state, user).map(cleanUser);
+    const employees = visibleEmployees(state, user).map(employee => publicEmployee(user, employee));
     const tasks = state.tasks.filter(task => canViewTask(state, user, task));
     const masters = state.masters.filter(master => canViewTask(state, user, {
       ...master, creator: master.doer
@@ -309,8 +361,8 @@ async function handleApi(request, env) {
           return json({ error: "This role can only assign tasks within its permitted scope." }, 403);
         }
         if (!task.creator) task.creator = user.name;
-      } else if (!canEditTask(state, user, old)) {
-        return json({ error: "You cannot change this task." }, 403);
+      } else if (!canEditTask(state, user, old) || !mayUpdateTask(state, user, old, task)) {
+        return json({ error: "You cannot change these task fields or this workflow status." }, 403);
       }
     }
     const removed = visible.filter(task => !incomingIds.has(String(task.id)));
