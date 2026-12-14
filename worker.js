@@ -165,13 +165,12 @@ function canViewTask(state, user, task) {
 function canCreateTask(state, user, task) {
   const doer = norm(task.doer);
   if (isManagement(user)) return true;
-  if (user.role === "Manager") {
-    if (!state.managerAccess) return doer === norm(user.name);
-    const reports = directReports(state, user);
-    return doer === norm(user.name) || reports.has(doer) ||
-      state.employees.some(e => norm(e.name) === doer && norm(e.team) === norm(user.team));
-  }
-  return doer === norm(user.name);
+  if (user.role !== "Manager" || !state.managerAccess) return false;
+  // Ver34 locks the Manager's validator to the Manager who delegates the task.
+  if (norm(task.validator) !== norm(user.name)) return false;
+  const reports = directReports(state, user);
+  return doer === norm(user.name) || reports.has(doer) ||
+    state.employees.some(e => norm(e.name) === doer && norm(e.team) === norm(user.team));
 }
 function canEditTask(state, user, task) {
   // Viewers may post an appended comment; mayUpdateTask restricts all other edits.
