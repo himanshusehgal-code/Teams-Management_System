@@ -155,7 +155,7 @@ function canViewTask(state, user, task) {
   const related = doer === me || validator === me || creator === me;
   if (user.role === "Manager") {
     const reports = directReports(state, user);
-    return related || norm(task.team) === norm(user.team) || reports.has(doer) || reports.has(validator);
+    return related || reports.has(doer) || reports.has(validator);
   }
   if (user.role === "MDO") {
     return related || norm(task.team) === "mdo";
@@ -169,8 +169,7 @@ function canCreateTask(state, user, task) {
   // Ver34 locks the Manager's validator to the Manager who delegates the task.
   if (norm(task.validator) !== norm(user.name)) return false;
   const reports = directReports(state, user);
-  return doer === norm(user.name) || reports.has(doer) ||
-    state.employees.some(e => norm(e.name) === doer && norm(e.team) === norm(user.team));
+  return doer === norm(user.name) || reports.has(doer);
 }
 function canEditTask(state, user, task) {
   // Viewers may post an appended comment; mayUpdateTask restricts all other edits.
@@ -183,7 +182,7 @@ function visibleEmployees(state, user) {
   if (user.role === "Manager") {
     const reports = directReports(state, user);
     visible = state.employees.filter(e => norm(e.name) === norm(user.name) ||
-      reports.has(norm(e.name)) || norm(e.team) === norm(user.team) || validatorRoles(e));
+      reports.has(norm(e.name)) || validatorRoles(e));
   } else if (user.role === "MDO") {
     visible = state.employees.filter(e => norm(e.team) === "mdo" ||
       norm(e.name) === norm(user.name) || validatorRoles(e));
