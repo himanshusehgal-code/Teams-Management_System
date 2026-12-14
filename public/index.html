@@ -108,7 +108,7 @@ const MAP={sheets:'sheets',db:'postgres',server:'postgres',local:'file'};
 const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'Request failed'),{status:r.status,body:j});return j};
 async function pull(){const j=await api('GET','/api/state');const{me:m,rev:r,...st}=j;S=st;rev=r;me=S.employees.find(e=>e.name===m)||null}
 async function push(){if(S.demo||!tok)return;try{const j=await api('PUT','/api/state',{...S,rev});rev=j.rev}catch(e){if(e.status===409){toast('Someone else updated the data. Reloading.');await pull();render()}else toast('Could not save: '+e.message)}}
-let S,me=null,view='dashboard',tab='todo',mode='login',W={step:1,size:'',be:'',cfg:{},team:[]};
+let S,me=null,view='dashboard',tab='todo',taskScope='me',mode='login',W={step:1,size:'',be:'',cfg:{},team:[]};
 const emp=(n,role,team,mgr,ss='09:00',se='18:00',l='13:00')=>({name:n,role,team,manager:mgr,shiftStart:ss,shiftEnd:se,lunch:l});
 function seed(){const n=Date.now(),h=36e5;return{setup:{done:true,size:'1-10',backend:'local'},demo:true,managerAccess:true,holidays:['2026-12-25','2027-01-26'],nextId:5,nextM:2,
  employees:[emp('Management Demo','Management','Management',''),emp('Manager Demo','Manager','Operations','Management Demo'),emp('MDO Demo','MDO','MDO','Management Demo'),emp('User Demo','User','Operations','Manager Demo')],
@@ -135,6 +135,7 @@ function addWork(start,mins,e,sat,sun){const c=new Date(start),[sh,sm]=e.shiftSt
   if(av>=mins){c.setMinutes(c.getMinutes()+mins);mins=0}else{c.setMinutes(c.getMinutes()+av);mins-=av}}
  return c.getTime()}
 const isAdmin=()=>me.role==='Management'||me.role==='Admin',isMgr=()=>me.role==='Manager',isMdo=()=>me.role==='MDO';
+function resetTaskScope(){taskScope=isAdmin()?'all':isMgr()?'team':isMdo()?'queue':'me'}
 const late=t=>t.end<Date.now()&&!['Completed','Invalid'].includes(t.status);
 const sc=s=>s.replace(/ /g,'');
 function visible(){if(isAdmin())return S.tasks;if(isMgr()){const reports=new Set(S.employees.filter(e=>e.manager===me.name).map(e=>e.name));return S.tasks.filter(t=>t.team===me.team||t.doer===me.name||t.validator===me.name||t.creator===me.name||reports.has(t.doer)||reports.has(t.validator))}
@@ -243,7 +244,7 @@ async function wfinish(){if(!STATUS){toast('Open this app from its server to fin
   await api('POST','/api/setup',{size:W.size,backend:W.be,storageConfig,admin:W.adminRaw,team:W.team});
   STATUS.setup=true;S=empty();S.setup={done:true,size:W.size,backend:W.be};mode='login';W={step:1,size:'',be:'',cfg:{},team:[]};
   toast('Setup complete! Sign in with your admin credentials.');render()}catch(e){toast(e.message)}}
-async function authOk(j){tok=j.token;try{localStorage.setItem('tms.token',tok)}catch(e){}await pull();view='dashboard';render()}
+async function authOk(j){tok=j.token;try{localStorage.setItem('tms.token',tok)}catch(e){}await pull();resetTaskScope();view='dashboard';render()}
 async function dologin(){try{await authOk(await api('POST','/api/login',{id:$('#l-id').value.trim(),password:$('#l-pw').value}))}catch(e){if(e.body&&e.body.activate){mode='activate';render()}toast(e.message)}}
 async function doactivate(){const p=$('#l-pw').value;if(p!==$('#l-pw2').value){toast('The passwords do not match.');return}try{await authOk(await api('POST','/api/activate',{id:$('#l-id').value.trim(),password:p}))}catch(e){toast(e.message)}}
 function WACT(a,b){
@@ -301,9 +302,15 @@ delegate(){const targets=isAdmin()?S.employees:S.employees.filter(e=>e.manager==
  <div class="row"><label style="font-weight:500"><input type="checkbox" id="f-sat" data-act="fcalc"> Include Saturday</label><label style="font-weight:500"><input type="checkbox" id="f-sun" data-act="fcalc"> Include Sunday</label></div>
  <div id="f-rec" hidden class="row"><div><label for="f-freq">Repeats</label><select id="f-freq"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></div><div><label for="f-days">Generate for next (days)</label><input id="f-days" type="number" min="1" max="90" value="30"></div></div>
  <p id="f-end" class="mute" style="margin-top:1rem">Expected end: –</p><button class="btn" data-act="submit">Assign task</button></div>`},
-mytasks(){const t=visible(),f={todo:t.filter(x=>x.doer===me.name&&!['To Be Validated','Completed','Invalid'].includes(x.status)),val:t.filter(x=>x.validator===me.name&&x.status==='To Be Validated'),done:t.filter(x=>x.doer===me.name&&['To Be Validated','Completed','Invalid'].includes(x.status))}[tab];
- return`<h1>My tasks</h1><div class="seg" role="group" aria-label="Filter">${[['todo','To do'],['val','To validate'],['done','Submitted and done']].map(s=>`<button data-act="tab" data-t="${s[0]}" aria-pressed="${tab===s[0]}">${s[1]}</button>`).join('')}</div>
- ${f.length?f.sort((a,b)=>a.end-b.end).map(card).join(''):'<div class="card mute">Nothing here. Delegate a task to get started.</div>'}`},
+mytasks(){const all=visible(),broad=isAdmin()||isMgr()&&taskScope==='team'||isMdo()&&taskScope==='queue';
+ const t=broad?all:all.filter(x=>x.doer===me.name||x.validator===me.name||x.creator===me.name);
+ const f=broad?{todo:t.filter(x=>!['To Be Validated','Completed','Invalid'].includes(x.status)),val:t.filter(x=>x.status==='To Be Validated'),done:t.filter(x=>['Completed','Invalid'].includes(x.status))}[tab]:
+ {todo:t.filter(x=>x.doer===me.name&&!['To Be Validated','Completed','Invalid'].includes(x.status)),val:t.filter(x=>x.validator===me.name&&x.status==='To Be Validated'),done:t.filter(x=>x.doer===me.name&&['To Be Validated','Completed','Invalid'].includes(x.status))}[tab];
+ const scopes=isMgr()?[['me','My Tasks'],['team','My Team']]:isMdo()?[['me','My Tasks'],['queue','MDO Queue']]:isAdmin()?[['me','My Tasks'],['all','All Tasks']]:[];
+ return`<h1>${isMgr()&&taskScope==='team'?'My Team Tasks':isMdo()&&taskScope==='queue'?'MDO Work Queue':isAdmin()&&taskScope==='all'?'All Workspace Tasks':'My tasks'}</h1>
+ ${scopes.length?`<div class="seg" role="group" aria-label="Task scope">${scopes.map(x=>`<button data-act="scope" data-scope="${x[0]}" aria-pressed="${taskScope===x[0]}">${x[1]}</button>`).join('')}</div>`:''}
+ <div class="seg" role="group" aria-label="Status filter">${[['todo','To do'],['val','To validate'],['done','Submitted and done']].map(x=>`<button data-act="tab" data-t="${x[0]}" aria-pressed="${tab===x[0]}">${x[1]}</button>`).join('')}</div>
+ ${f.length?f.sort((a,b)=>a.end-b.end).map(card).join(''):'<div class="card mute">No tasks in this view.</div>'}`},
 master(){return`<h1>Recurring tasks</h1><p class="mute">Changing lead time updates every future task still at Scope of Work.</p><div class="card scroll"><table class="tbl"><tr><th>Title</th><th>Doer</th><th>Repeats</th><th>Lead</th><th></th></tr>${S.masters.map(m=>`<tr><td>${esc(m.title)}</td><td>${esc(m.doer)}</td><td>${m.freq}</td><td>${hm(m.lead)}</td><td style="white-space:nowrap">${m.active?`<button class="btn ghost sm" data-act="mlead" data-id="${m.id}">Edit lead time</button> <button class="btn ghost sm" data-act="moff" data-id="${m.id}">Stop</button>`:'<span class="pill">Stopped</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">No recurring tasks yet.</td></tr>'}</table></div>`},
 team(){return`<h1>Team</h1><div class="card scroll"><table class="tbl"><tr><th>Name</th><th>Role</th><th>Team</th><th>Reports to</th><th>Shift</th><th>Lunch</th></tr>${S.employees.map(e=>`<tr><td>${esc(e.name)}</td><td>${e.role}</td><td>${esc(e.team)}</td><td>${esc(e.manager||'–')}</td><td>${e.shiftStart}–${e.shiftEnd}</td><td>${e.lunch||'–'}</td></tr>`).join('')}</table></div>
  ${isAdmin()?`<div class="card" style="margin-top:1rem;max-width:720px"><h2>Add a team member</h2><div class="row"><div><label for="n-name">Name</label><input id="n-name"></div><div><label for="n-team">Team</label><input id="n-team"></div></div><div class="row"><div><label for="n-email">Email</label><input id="n-email" type="email"></div><div><label for="n-mob">Mobile</label><input id="n-mob" type="tel"></div></div><div class="row"><div><label for="n-role">Role</label><select id="n-role"><option>User</option><option>Manager</option><option>MDO</option><option>Management</option></select></div><div><label for="n-mgr">Reports to</label><select id="n-mgr">${S.employees.map(e=>`<option>${esc(e.name)}</option>`).join('')}</select></div></div><div class="row"><div><label for="n-ss">Shift start</label><input id="n-ss" type="time" value="09:00"></div><div><label for="n-se">Shift end</label><input id="n-se" type="time" value="18:00"></div><div><label for="n-l">Lunch start</label><input id="n-l" type="time" value="13:00"></div></div><button class="btn" style="margin-top:1rem" data-act="addemp">Add member</button></div>`:''}`},
@@ -339,6 +346,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(a==='logout'){me=null;tok=null;try{localStorage.removeItem('tms.token')}catch(e){}try{localStorage.removeItem('tms.me')}catch(e){}render()}
  else if(a==='nav'){view=b.dataset.v;render();scrollTo(0,0);if(view==='delegate')calc()}
  else if(a==='tab'){tab=b.dataset.t;render()}
+ else if(a==='scope'){taskScope=b.dataset.scope;tab='todo';render()}
  else if(a==='open')openTask(id);else if(a==='close')$('#dlg').close();
  else if(a==='st'){const t=S.tasks.find(x=>x.id===id);t.status=b.dataset.s;if(t.status==='Completed')t.done=Date.now();save();$('#dlg').close();toast('Marked '+t.status);render()}
  else if(a==='reopen'){const t=S.tasks.find(x=>x.id===id),h=+$('#rh').value||1;t.status='Pending';t.lead+=h*60;t.end=addWork(Date.now(),h*60,E(t.doer),false,false);t.comments.push({by:me.name,t:Date.now(),x:'Reopened with '+h+' extra hours.'});save();$('#dlg').close();toast('Task reopened');render()}
@@ -358,7 +366,7 @@ document.addEventListener('change',ev=>{const a=ev.target.dataset.act;if(a==='fc
  if(!STATUS){const a=$('#app');a.innerHTML='<div class="login"><h1>Demo service unavailable</h1><p class="mute">The Cloudflare Worker API could not connect. Check that the D1 database binding is named <b>DB</b>, the database ID is correct, and the Worker has been redeployed.</p><button class="btn" style="margin-top:1rem;width:100%" onclick="location.reload()">Retry connection</button></div>';return}
  S=empty();S.setup=STATUS.setup?{done:true}:null;
  try{tok=localStorage.getItem('tms.token')}catch(e){}
- if(STATUS.setup&&tok){try{await pull()}catch(e){tok=null;try{localStorage.removeItem('tms.token')}catch(_){}}}
+ if(STATUS.setup&&tok){try{await pull();resetTaskScope()}catch(e){tok=null;try{localStorage.removeItem('tms.token')}catch(_){}}}
  render();
  setInterval(()=>{const t=(document.activeElement||{}).tagName;if(tok&&!S.demo&&!document.hidden&&!$('#dlg').open&&!/INPUT|TEXTAREA|SELECT/.test(t))pull().then(render).catch(()=>{})},30000)})();
 </script>
