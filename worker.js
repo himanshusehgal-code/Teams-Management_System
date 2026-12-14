@@ -174,9 +174,8 @@ function canCreateTask(state, user, task) {
   return doer === norm(user.name);
 }
 function canEditTask(state, user, task) {
-  if (isManagement(user)) return true;
-  if (!canViewTask(state, user, task)) return false;
-  return norm(task.doer) === norm(user.name) || norm(task.validator) === norm(user.name);
+  // Viewers may post an appended comment; mayUpdateTask restricts all other edits.
+  return isManagement(user) || canViewTask(state, user, task);
 }
 function visibleEmployees(state, user) {
   if (isManagement(user)) return state.employees;
