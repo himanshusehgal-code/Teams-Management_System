@@ -3,6 +3,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' }));
 
+const DEMO_MODE = String(process.env.DEMO_MODE || '').toLowerCase() === 'true';
 const SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 if (!process.env.JWT_SECRET) console.warn('JWT_SECRET is not set: everyone is signed out on each restart.');
 const sign = u => { const p = Buffer.from(JSON.stringify({ n: u.name, x: Date.now() + 7 * 864e5 })).toString('base64url'); return p + '.' + crypto.createHmac('sha256', SECRET).update(p).digest('base64url'); };
@@ -36,18 +37,20 @@ const auth = h(async (q, r, n) => {
   if (!u) return r.status(401).json({ error: 'Account not found.' });
   q.s = s; q.u = u; n();
 });
-const find = (s, id) => s.employees.find(e => (e.email || '').toLowerCase() === id || e.mobile === id);
+const find = (s, id) => s.employees.find(e => (e.email || '').toLowerCase() === id || e.mobile === id || (e.name || '').toLowerCase() === id);
 
 app.get('/healthz', (q, r) => r.send('ok'));
-app.get('/api/status', h(async (q, r) => r.json({ setup: isSetup(await getState()), storage: store.kind })));
+app.get('/api/status', h(async (q, r) => r.json({ setup: isSetup(await getState()), storage: store.kind, demo: DEMO_MODE })));
 
 app.post('/api/setup/test', h(async (q, r) => {
+  if (DEMO_MODE) return r.status(403).json({ error: 'Setup is disabled in the isolated demo environment.' });
   if (isSetup(await getState())) return r.status(403).json({ error: 'Setup is already complete.' });
   try { r.json({ ok: true, storage: store.kind, message: await store.test() }); }
   catch (e) { r.status(400).json({ error: e.message }); }
 }));
 
 app.post('/api/setup/test-connection', h(async (q, r) => {
+  if (DEMO_MODE) return r.status(403).json({ error: 'Storage configuration is locked in demo mode.' });
   if (isSetup(await getState())) return r.status(403).json({ error: 'Setup is already complete.' });
   const { kind, url, sheetId, creds } = q.body || {};
   try {
@@ -59,6 +62,7 @@ app.post('/api/setup/test-connection', h(async (q, r) => {
 }));
 
 app.post('/api/setup', h(async (q, r) => {
+  if (DEMO_MODE) return r.status(403).json({ error: 'Setup is disabled in the isolated demo environment.' });
   if (isSetup(await getState())) return r.status(403).json({ error: 'Setup is already complete.' });
   const { size, backend, storageConfig = {}, admin, team = [] } = q.body || {};
   if (!admin || !admin.name || !/^\S+@\S+\.\S+$/.test(admin.email || '') || String(admin.password || '').length < 8)
@@ -130,4 +134,45 @@ app.put('/api/state', auth, h(async (q, r) => {
 }));
 
 app.use(express.static(path.join(__dirname, 'public')));
-app.listen(process.env.PORT || 3000, () => console.log('Team Management running on port ' + (process.env.PORT || 3000) + ' using ' + store.kind + ' storage'));
+async function initializeDemo() {
+  if (!DEMO_MODE) return;
+  await store.init();
+  const existing = await store.get('meta');
+  if (existing && existing.setup && existing.setup.done) return;
+
+  const password = process.env.DEMO_ADMIN_PASSWORD || 'demo@1234';
+  const username = (process.env.DEMO_ADMIN_USERNAME || 'demo').trim().toLowerCase();
+  const makeUser = (name, role, team, manager, email, pw) => {
+    const user = { name, role, team, manager: manager || '', shiftStart: '09:00', shiftEnd: '18:00', lunch: '13:00', email, mobile: '' };
+    if (pw) { user.salt = crypto.randomBytes(16).toString('hex'); user.hash = hash(pw, user.salt); }
+    return user;
+  };
+  const now = Date.now(), hour = 3600000;
+  const employees = [
+    makeUser('Demo Admin', 'Admin', 'Management', '', username, password),
+    makeUser('Aarav Mehta', 'Manager', 'Operations', 'Demo Admin', 'aarav.demo@example.test'),
+    makeUser('Neha Sharma', 'Manager', 'Sales', 'Demo Admin', 'neha.demo@example.test'),
+    makeUser('Rohit Verma', 'Member', 'Sales', 'Neha Sharma', 'rohit.demo@example.test'),
+    makeUser('Priya Nair', 'Member', 'Operations', 'Aarav Mehta', 'priya.demo@example.test')
+  ];
+  const tasks = [
+    { id: 1, mid: 0, title: 'Prepare weekly sales review', desc: 'Update pipeline, wins and risks.', type: 'One-Time', team: 'Sales', doer: 'Rohit Verma', validator: 'Neha Sharma', creator: 'Neha Sharma', start: now - 2*hour, lead: 180, end: now + 5*hour, status: 'Pending', comments: [] },
+    { id: 2, mid: 0, title: 'Review warehouse stock report', desc: 'Check discrepancies and flag exceptions.', type: 'One-Time', team: 'Operations', doer: 'Priya Nair', validator: 'Aarav Mehta', creator: 'Demo Admin', start: now - 24*hour, lead: 120, end: now - hour, status: 'To Be Validated', comments: [{ by: 'Priya Nair', t: now - hour, x: 'Report is ready for review.' }] },
+    { id: 3, mid: 0, title: 'Update customer follow-up list', desc: 'Prioritise open opportunities.', type: 'One-Time', team: 'Sales', doer: 'Rohit Verma', validator: 'Neha Sharma', creator: 'Demo Admin', start: now + hour, lead: 90, end: now + 8*hour, status: 'Scope of Work', comments: [] },
+    { id: 4, mid: 0, title: 'Approve vendor master changes', desc: 'Verify the latest vendor details.', type: 'One-Time', team: 'Operations', doer: 'Aarav Mehta', validator: 'Demo Admin', creator: 'Demo Admin', start: now - 48*hour, lead: 60, end: now - 36*hour, status: 'Completed', done: now - 35*hour, comments: [] }
+  ];
+  await store.set('employees', employees);
+  await store.set('masters', []);
+  await store.set('tasks', tasks);
+  await store.set('archive', []);
+  await store.set('meta', { setup: { done: true, size: '1-10', backend: 'sqlite', at: now }, managerAccess: true, holidays: [], nextId: 5, nextM: 1, rev: 1 });
+  cache = null;
+  console.log('Isolated demo workspace initialized in SQLite.');
+}
+
+initializeDemo().then(() => {
+  app.listen(process.env.PORT || 3000, () => console.log('Team Management running on port ' + (process.env.PORT || 3000) + ' using ' + store.kind + ' storage' + (DEMO_MODE ? ' (DEMO)' : '')));
+}).catch(error => {
+  console.error('Application initialization failed:', error);
+  process.exit(1);
+});
