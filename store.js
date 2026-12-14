@@ -1,5 +1,5 @@
 // Storage adapters. Every adapter implements: init(), test(), get(name), set(name, value)
-// Names: meta (object), employees, masters, tasks, archive (arrays). Pick one with STORAGE=postgres|sheets|file
+// Names: meta (object), employees, masters, tasks, archive (arrays). Pick one with STORAGE=postgres|sheets|file, or DEMO_MODE=true for isolated SQLite
 const path = require('path');
 const fs = require('fs');
 
