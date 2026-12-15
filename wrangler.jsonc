@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "teams-management-demo-db",
-      "database_id": "PASTE_YOUR_D1_DATABASE_ID_HERE"
+      "database_id": "5a094e52-34ae-46f9-926e-d07713d7360b"
     }
   ],
   "vars": {
