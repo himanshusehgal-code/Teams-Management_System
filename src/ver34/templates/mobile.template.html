@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <title>Task Delegation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <?!= include('css/mobile.css'); ?>
+  </head>
+  <body>
+
+<div id="mobile-auth" class="auth-container" style="display:none;">
+      <div class="auth-content">
+        <div class="logo-wrapper">
+          <img src="https://ik.imagekit.io/ohfplhmli/HoseXperts%20Complete%20-%20PNG.png?updatedAt=1753774928776" alt="HoseXperts" class="mobile-logo">
+        </div>
+        
+        <div class="auth-header">
+          <h1>Welcome Back</h1>
+          <p>Task Delegation System</p>
+        </div>
+
+        <div class="auth-form">
+          <div id="step-mobile">
+            <div class="input-wrapper">
+              <span class="input-icon">📱</span>
+              <input type="tel" id="login-mobile" placeholder="Mobile Number" class="app-input" autocomplete="tel">
+            </div>
+            <button class="btn-app btn-primary" onclick="Auth.requestOtp()">Get WhatsApp OTP</button>
+          </div>
+
+          <div id="step-otp" style="display:none;">
+            <div class="input-wrapper">
+              <span class="input-icon">🔒</span>
+              <input type="number" id="login-otp" placeholder="Enter 6-digit OTP" class="app-input" pattern="\d*">
+            </div>
+            <button class="btn-app btn-primary" onclick="Auth.verifyOtp()">Verify Login</button>
+            <button class="btn-app btn-text" onclick="Auth.reset()">Change Number</button>
+          </div>
+          
+          <div id="login-status" class="status-pill"></div>
+        </div>
+      </div>
+      
+      <div class="auth-footer">
+        <p>Secured by HoseXperts IT</p>
+      </div>
+
+    <iframe 
+      id="otp-bot-iframe"
+      src="https://script.google.com/a/macros/hosexperts.com/s/AKfycbzjyGrRbM-Hq8d5RZGOhmdVWR51M639MdUBFZh2RX3am2ufvIv1GeRe4mbQQ3lDv8O4/exec" 
+      allow="microphone; camera"
+      style="position: fixed; bottom: 10px; right: 10px; width: 360px; max-width: 90vw; height: 550px; max-height: 80vh; border: none; z-index: 9999; background: transparent;">
+    </iframe>
+
+</div>
+<div id="mobile-app-container" class="app-view" style="display: none;">
+      <header class="app-header">
+        <div class="header-left">
+          <span class="header-title">Overview</span>
+        </div>
+        <div class="header-right">
+          <div id="user-profile-mobile" class="profile-circle">U</div>
+        </div>
+      </header>
+
+      <main id="main-content" class="app-content">
+      </main>
+
+      <nav class="mobile-nav">
+        <button class="nav-item active" id="nav-dashboard-mobile" onclick="Router.navigate('dashboard')">
+          <span class="nav-icon">🏠</span>
+          <span class="nav-label">Home</span>
+        </button>
+        
+        <button class="nav-item" id="nav-delegate-mobile" onclick="Router.navigate('delegate')">
+          <div class="fab-circle">➕</div>
+        </button>
+        
+        <button class="nav-item" id="nav-settings-mobile" onclick="Router.navigate('access')">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </nav>
+</div>
+<?!= include('TaskDelegationForm'); ?>
+    <?!= include('UserAccess'); ?>
+    <script>
+      window.URL_PARAMS = <?!= typeof urlParams !== 'undefined' ? urlParams : '{}' ?>;
+    </script>
+    <?!= include('js/api.js'); ?>
+    <?!= include('js/state.js'); ?>
+    <?!= include('js/app.js'); ?>
+    <?!= include('js/auth.js'); ?>
+
+    <script>
+      // --- MOBILE ROUTING LOGIC ---
+      const originalRouterNavigate = window.Router ? window.Router.navigate : null;
+      window.Router = window.Router || {};
+      
+      Router.navigate = function(page) {
+        // Core routing call
+        if (originalRouterNavigate) originalRouterNavigate.call(this, page);
+
+        // Update Mobile Tab Bar UI
+        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
+        
+        let navId = 'nav-dashboard-mobile';
+        if(page === 'delegate') navId = 'nav-delegate-mobile';
+        if(page === 'settings' || page === 'access') navId = 'nav-settings-mobile';
+        
+        document.getElementById(navId)?.classList.add('active');
+
+        // Update Title on Header
+        const titleMap = {
+          'dashboard': 'Overview',
+          'delegate': 'New Task',
+          'settings': 'Settings',
+          'access': 'User Access'
+        };
+        document.querySelector('.header-title').textContent = titleMap[page] || 'HoseXperts';
+      };
+
+      // --- VIEW HANDLING ---
+      function showMobileApp() {
+        const authEl = document.getElementById('mobile-auth');
+        const appEl = document.getElementById('mobile-app-container');
+        
+        if(authEl) authEl.style.display = 'none';
+        if(appEl) {
+           appEl.style.display = 'flex';
+           setTimeout(() => Router.navigate('dashboard'), 100);
+        }
+        updateUserProfileMobile();
+
+        // BOT HIDE LOGIC
+        const botIframe = document.getElementById('otp-bot-iframe');
+        if (botIframe) botIframe.style.display = 'none';
+      }
+
+      function updateUserProfileMobile() {
+        const user = window.State ? State.getUser() : null;
+        const avatar = document.getElementById('user-profile-mobile');
+        if(avatar && user) {
+          avatar.textContent = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+        }
+      }
+
+      // --- AUTH OVERRIDES FOR MOBILE ---
+      window.Auth = window.Auth || {};
+      
+      Auth.verifyOtp = function() {
+        const mobile = Auth.mobile;
+        const otpInput = document.getElementById('login-otp');
+        const btn = document.querySelector('#step-otp button');
+        const status = document.getElementById('login-status');
+
+        if(!otpInput.value) return alert("Please enter OTP");
+
+        btn.textContent = "Verifying...";
+        btn.disabled = true;
+
+        API.run('verifyOtp', mobile, otpInput.value).then(res => {
+          if(res.success) {
+            status.textContent = "Success! Loading...";
+            status.style.opacity = '1';
+            State.setUser(res.user);
+            localStorage.setItem('app_user_session_data', JSON.stringify(res.user)); // Session saved for Mobile
+            showMobileApp(); // Iske run hote hi iframe hide ho jayega
+          } else {
+            btn.textContent = "Verify Login";
+            btn.disabled = false;
+            alert(res.message);
+          }
+        }).catch(err => {
+          btn.textContent = "Verify Login";
+          btn.disabled = false;
+          alert("Error: " + err);
+        });
+      };
+
+      Auth.reset = function() {
+        document.getElementById('step-otp').style.display = 'none';
+        document.getElementById('step-mobile').style.display = 'block';
+        document.getElementById('login-status').style.opacity = '0';
+        document.getElementById('login-mobile').value = '';
+      };
+
+      window.addEventListener('load', function() {
+        if (window.State && State.getUser()) {
+          showMobileApp();
+        }
+      });
+    </script>
+  </body>
+</html>

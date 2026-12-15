@@ -1,0 +1,763 @@
+<template id="master-view-container">
+  <div class="master-wrapper" style="padding: 20px; background: #f1f5f9; min-height: 100vh; font-family: 'Inter', sans-serif;">
+    
+    <div style="margin-bottom: 20px; background: #1e293b; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <h2 style="margin: 0; color: white; font-size: 1.5rem;">Recurring Task Manager</h2>
+        <button onclick="Master.loadData()" style="background: #4f46e5; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: bold;">🔄 Sync Master Sheet</button>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+        <div class="dropdown-filter">
+          <button class="drop-btn" onclick="Master.toggleDrop('drop-status')">Status ▼</button>
+          <div id="drop-status" class="drop-content">
+             <label><input type="checkbox" class="status-chk" value="Active" checked onchange="Master.applyFilters()"> Active</label>
+             <label><input type="checkbox" class="status-chk" value="Inactive" checked onchange="Master.applyFilters()"> Inactive</label>
+          </div>
+        </div>
+        
+        <div class="dropdown-filter">
+          <input type="text" id="search-title" placeholder="🔍 Search Task Title..." onkeyup="Master.applyFilters()" style="padding: 8px 12px; border: 1px solid #475569; border-radius: 6px; font-size: 12px; min-width: 180px; background: #334155; color: white; outline: none;">
+        </div>
+
+        <div class="dropdown-filter">
+          <button class="drop-btn" onclick="Master.toggleDrop('drop-freq')">Frequency ▼</button>
+          <div id="drop-freq" class="drop-content">
+             <label><input type="checkbox" class="freq-chk" value="Day" checked onchange="Master.applyFilters()"> Daily</label>
+             <label><input type="checkbox" class="freq-chk" value="Week" checked onchange="Master.applyFilters()"> Weekly</label>
+             <label><input type="checkbox" class="freq-chk" value="Month" checked onchange="Master.applyFilters()"> Monthly</label>
+             <label><input type="checkbox" class="freq-chk" value="Year" checked onchange="Master.applyFilters()"> Yearly</label>
+          </div>
+        </div>
+
+        <div class="dropdown-filter">
+          <button class="drop-btn" onclick="Master.toggleDrop('drop-team')">Team ▼</button>
+          <div id="drop-team" class="drop-content"></div>
+        </div>
+        <div class="dropdown-filter">
+          <button class="drop-btn" onclick="Master.toggleDrop('drop-doer')">Doer ▼</button>
+          <div id="drop-doer" class="drop-content"></div>
+        </div>
+        <div class="dropdown-filter">
+          <button class="drop-btn" onclick="Master.toggleDrop('drop-validator')">Validator ▼</button>
+          <div id="drop-validator" class="drop-content"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="masterCardGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(450px, 1fr)); gap: 20px;"></div>
+    <div id="masterPagination" style="margin-top: 30px; display: flex; justify-content: center; gap: 8px; padding-bottom: 40px;"></div>
+  </div>
+</template>
+
+<style>
+  .dropdown-filter { position: relative; }
+  .drop-btn { background: #334155; color: white; padding: 8px 12px; border: 1px solid #475569; border-radius: 6px; cursor: pointer; font-size: 12px; min-width: 120px; text-align: left; }
+  .drop-content { display: none; position: absolute; background: white; min-width: 250px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); z-index: 100; padding: 10px; border-radius: 8px; max-height: 250px; overflow-y: auto; margin-top: 5px; }
+  .drop-content label { display: flex; align-items: center; gap: 10px; padding: 6px; color: #1e293b; font-size: 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; }
+  
+  .m-card { background: white; border-radius: 12px; padding: 20px; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+  .row-inactive { opacity: 0.7; background: #f8fafc; border: 1px dashed #94a3b8; }
+  
+  .m-box { background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #f1f5f9; }
+  .m-label { font-size: 10px; color: #94a3b8; font-weight: 800; text-transform: uppercase; margin-bottom: 4px; display: block; }
+  .m-val { font-size: 13px; color: #1e293b; font-weight: 600; }
+  
+  .expand-btn { background: none; border: none; color: #4f46e5; cursor: pointer; font-size: 18px; padding: 0; margin-left: auto; transition: 0.3s; }
+  .m-edit-in { width: 100%; padding: 8px; border: 1px solid #3b82f6; border-radius: 6px; font-size: 12px; display: none; margin-top: 5px; background: #f0f7ff; }
+  select.m-edit-in { cursor: pointer; }
+  
+  .m-btn { padding: 10px; border-radius: 8px; font-size: 12px; font-weight: bold; cursor: pointer; border: none; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+</style>
+
+<script>
+const Master = {
+  calState: {}, 
+  allData: [],
+  employeeMaster: [],
+  filteredData: [],
+  currentPage: 1,
+  pageSize: 10,
+  uniqueTeams: [],
+  uniqueDoers: [],
+  uniqueVals: [],
+
+  // --- UI & DROPDOWN CONTROLS ---
+  toggleDrop: function(id) {
+    const el = document.getElementById(id);
+    const isOpen = el.style.display === 'block';
+    document.querySelectorAll('.drop-content').forEach(d => d.style.display = 'none');
+    el.style.display = isOpen ? 'none' : 'block';
+  },
+
+  // --- DATA LOADING ---
+  loadData: function() {
+    google.script.run.withSuccessHandler(empData => {
+      this.employeeMaster = empData;
+      
+      google.script.run.withSuccessHandler(data => {
+        this.allData = data;
+        this.populateFilterOptions();
+        this.applyFilters();
+      }).getMasterRecords();
+      
+    }).getEmployeeMasterData();
+  },
+
+  // --- FILTER LOGIC ---
+  populateFilterOptions: function() {
+    const getUniques = (idx) => [...new Set(this.allData.map(r => r[idx]))].filter(String).sort();
+    
+    this.uniqueTeams = getUniques(14);
+    this.uniqueDoers = getUniques(15);
+    this.uniqueVals = getUniques(16);
+
+    const fill = (id, list, cls) => {
+      document.getElementById(id).innerHTML = list.map(item => 
+        `<label><input type="checkbox" class="${cls}" value="${item}" checked onchange="Master.applyFilters()"> ${item}</label>`
+      ).join('');
+    };
+
+    fill('drop-team', this.uniqueTeams, 'team-chk');
+    fill('drop-doer', this.uniqueDoers, 'doer-chk');
+    fill('drop-validator', this.uniqueVals, 'val-chk');
+  },
+
+  applyFilters: function() {
+    const getSel = (cls) => Array.from(document.querySelectorAll('.'+cls+':checked')).map(c => c.value);
+    
+    const selStatus = getSel('status-chk');
+    const selFreq = getSel('freq-chk');
+    const searchTitle = document.getElementById('search-title').value.toLowerCase();
+    
+    const selTeams = getSel('team-chk');
+    const selDoers = getSel('doer-chk');
+    const selVals = getSel('val-chk');
+
+    this.filteredData = this.allData.filter(row => {
+      const freqMeta = (row[2] + " " + row[5] + " " + row[6]).toLowerCase();
+      if (freqMeta.includes("one-time")) return false;
+
+      const matchesFreq = selFreq.some(f => freqMeta.includes(f.toLowerCase()));
+      const status = (row[19] === 'Inactive') ? 'Inactive' : 'Active';
+      const titleMatches = row[3].toString().toLowerCase().includes(searchTitle);
+
+      return matchesFreq && selStatus.includes(status) && titleMatches && 
+             selTeams.includes(row[14]) && selDoers.includes(row[15]) && selVals.includes(row[16]);
+    });
+    
+    this.currentPage = 1;
+    this.render();
+  },
+
+  // --- DYNAMIC HIERARCHY LOGIC (EDIT MODE) ---
+  getDoersByTeam: function(selectedTeam) {
+    if (!selectedTeam) return [];
+    let teamDoers = this.employeeMaster.filter(e => e.team === selectedTeam);
+    let doerList = teamDoers.map(e => e.doer);
+
+    let extraDoers = [];
+    doerList.forEach(manager => {
+        let subordinates = this.employeeMaster.filter(e => e.validator === manager).map(e => e.doer);
+        extraDoers.push(...subordinates);
+    });
+    return [...new Set([...doerList, ...extraDoers])].sort();
+  },
+
+ getValidatorsByDoer: function(selectedDoer) {
+    // 1. Pehle saare regular validators le lo
+    let validatorsList = this.employeeMaster.map(e => e.validator);
+    
+    // 2. Email ke through specific person ka name (Col A) nikal kar list mein daal do
+    let specialUser = this.employeeMaster.find(e => e.email === "eaod@hosexperts.com");
+    if (specialUser && specialUser.doer) {
+        validatorsList.push(specialUser.doer); 
+    }
+    
+    // 3. Duplicates remove karke alphabetical sort kar do
+    return [...new Set(validatorsList)].filter(String).sort();
+  },
+  onTeamEditChange: function(selectEl, rowId) {
+    const team = selectEl.value;
+    const doerSelect = document.querySelector(`#doer-select-${rowId}`);
+    const doers = this.getDoersByTeam(team);
+    
+    doerSelect.innerHTML = `<option value="">Select Doer...</option>` + 
+      doers.map(d => `<option value="${d}">${d}</option>`).join('');
+    
+    const valSelect = document.querySelector(`#val-select-${rowId}`);
+    valSelect.innerHTML = '<option value="">Select Validator...</option>';
+  },
+
+  onDoerEditChange: function(selectEl, rowId) {
+    const doer = selectEl.value;
+    const valSelect = document.querySelector(`#val-select-${rowId}`);
+    const validators = this.getValidatorsByDoer(doer);
+    
+    valSelect.innerHTML = `<option value="">Select Validator...</option>` + 
+      validators.map(v => `<option value="${v}">${v}</option>`).join('');
+  },
+
+  // --- RENDER ENGINE ---
+  render: function() {
+    const grid = document.getElementById('masterCardGrid');
+    grid.innerHTML = '';
+    const start = (this.currentPage - 1) * this.pageSize;
+    const pageData = this.filteredData.slice(start, start + this.pageSize);
+
+    pageData.forEach((row) => {
+      const isInactive = (row[19] === 'Inactive');
+      const gIdx = this.allData.indexOf(row);
+      const rowId = row[0]; 
+      const div = document.createElement('div');
+      div.className = `m-card ${isInactive ? 'row-inactive' : ''}`;
+
+      const currentTeam = row[14];
+      const currentDoer = row[15];
+      const currentVal  = row[16];
+
+      // Extraction for "Every" and "Freq" (Columns E and F = Index 5 & 6)
+      const currentEvery = row[5] || '1';
+      const currentFreq = row[6] || 'Day';
+
+      const teamOptions = [...new Set(this.employeeMaster.map(e => e.team))].sort();
+      const doerOptions = this.getDoersByTeam(currentTeam);
+      const valOptions  = this.getValidatorsByDoer(currentDoer);
+
+      div.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:8px;">
+          <span style="font-weight:900; color:#1e293b;">#${rowId}</span>
+          <span style="background:${isInactive ? '#64748b' : '#10b981'}; color:white; padding:3px 10px; border-radius:12px; font-size:10px; font-weight:800;">
+            ${isInactive ? 'INACTIVE' : 'ACTIVE'}
+          </span>
+        </div>
+
+        <div class="m-box" style="border-left: 4px solid #4f46e5;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+             <span class="m-label">Timeline & Title</span>
+             
+             <span style="font-size:10px; background:#fef3c7; color:#ea580c; padding:2px 8px; border-radius:4px; font-weight:bold; margin-right:auto; margin-left:10px;">
+                🔄 ${currentFreq} - Every ${currentEvery}
+             </span>
+
+             <span style="font-size:10px; background:#e0e7ff; color:#4f46e5; padding:2px 8px; border-radius:4px; cursor:pointer; font-weight:bold; transition: 0.2s;" onclick="Master.showRecurrenceCal('${rowId}', ${gIdx})" onmouseover="this.style.background='#c7d2fe'" onmouseout="this.style.background='#e0e7ff'">📅 View Calendar</span>
+          </div>
+          <span class="m-val" style="font-size:15px; margin-top:4px; display:block;">${row[3]}</span>
+          <div class="grid-2" style="margin-top:8px;">
+            <div><span class="m-label">Start DT</span><span class="m-val" style="font-size:11px;">${row[11]}</span></div>
+            <div><span class="m-label">Expected End</span><span class="m-val" style="font-size:11px;">${row[13]}</span></div>
+          </div>
+          <div id="cal-view-${rowId}" style="display:none; margin-top:12px; border-top:1px dashed #cbd5e1; padding-top:12px;"></div>
+        </div>
+
+        <div class="m-box">
+          <div style="display:flex; align-items:center;">
+            <span class="m-label">Editable Properties</span>
+            <button class="expand-btn" onclick="Master.toggleExpand(this, '${rowId}')">▾</button>
+          </div>
+
+          <div id="desc-cont-${rowId}" style="display:none; margin-top:8px;">
+            
+            <span class="m-label">Description</span>
+            <span class="m-view m-val" style="font-weight:400; font-size:12px;">${row[4]}</span>
+            <textarea class="m-edit-in" data-col="4" rows="2">${row[4]}</textarea>
+
+            <div class="grid-2" style="margin-top:10px;">
+              <div>
+                <span class="m-label">Team</span>
+                <span class="m-view m-val">${currentTeam}</span>
+                <select class="m-edit-in" data-col="14" onchange="Master.onTeamEditChange(this, '${rowId}')">
+                  <option value="">Select Team...</option>
+                  ${teamOptions.map(t => `<option value="${t}" ${t === currentTeam ? 'selected' : ''}>${t}</option>`).join('')}
+                </select>
+              </div>
+
+              <div>
+                <span class="m-label">Doer</span>
+                <span class="m-view m-val">${currentDoer}</span>
+                <select id="doer-select-${rowId}" class="m-edit-in" data-col="15" onchange="Master.onDoerEditChange(this, '${rowId}')">
+                  ${doerOptions.map(d => `<option value="${d}" ${d === currentDoer ? 'selected' : ''}>${d}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid-2" style="margin-top:10px;">
+              <div>
+                <span class="m-label">Lead Time</span>
+                <span class="m-view m-val">${row[12]}</span>
+                <input type="text" class="m-edit-in lead-time-edit" value="${row[12]}" data-col="12" maxlength="9">
+              </div>
+
+              <div>
+                <span class="m-label">Validator</span>
+                <span class="m-view m-val">${currentVal}</span>
+                <select id="val-select-${rowId}" class="m-edit-in" data-col="16">
+                  ${valOptions.map(v => `<option value="${v}" ${v === currentVal ? 'selected' : ''}>${v}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top:10px; border-top: 1px dashed #cbd5e1; padding-top: 10px;">
+              <div>
+                <span class="m-label">File URL</span>
+                ${row[17] ? `<a href="${row[17]}" target="_blank" class="m-view m-val" style="font-size:11px; color:#4f46e5;">📄 Open Attached File</a>` : `<span class="m-view m-val" style="font-size:11px; color:#94a3b8;">No File Attached</span>`}
+                <div class="m-edit-in" style="background:transparent; border:none; padding:0; margin-top:5px;">
+                  <input type="text" id="fileUrl-${rowId}" data-col="17" value="${row[17] || ''}" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px; margin-bottom:5px;" placeholder="File URL">
+                  <button type="button" onclick="document.getElementById('fileUploader-${rowId}').click()" style="background:#f1f5f9; border:1px solid #94a3b8; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:11px;">📤 Upload New File</button>
+                  <input type="file" id="fileUploader-${rowId}" style="display:none;" onchange="Master.handleUpload(this, 'fileUrl-${rowId}')">
+                </div>
+              </div>
+
+              <div style="margin-top:10px;">
+                <span class="m-label">Audio URL</span>
+                ${row[18] ? `<a href="${row[18]}" target="_blank" class="m-view m-val" style="font-size:11px; color:#4f46e5;">🔊 Open Audio File</a>` : `<span class="m-view m-val" style="font-size:11px; color:#94a3b8;">No Audio Attached</span>`}
+                <div class="m-edit-in" style="background:transparent; border:none; padding:0; margin-top:5px;">
+                  <input type="text" id="audioUrl-${rowId}" data-col="18" value="${row[18] || ''}" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px; margin-bottom:5px;" placeholder="Audio URL">
+                  <button type="button" onclick="document.getElementById('audioUploader-${rowId}').click()" style="background:#f1f5f9; border:1px solid #94a3b8; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:11px;">🎙️ Upload New Audio</button>
+                  <input type="file" id="audioUploader-${rowId}" accept="audio/*" style="display:none;" onchange="Master.handleUpload(this, 'audioUrl-${rowId}')">
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+          ${isInactive ? 
+            '<div style="grid-column: span 2; color:#ef4444; text-align:center; font-size:11px; font-weight:bold;">🚫 PERMANENTLY INACTIVE</div>' : 
+            `<button class="m-btn" style="background:#4f46e5; color:white;" onclick="Master.toggleEdit(this, true)">Edit Card</button>
+             <button class="m-btn" style="background:#10b981; color:white; display:none;" onclick="Master.save(this, ${gIdx})">Save</button>
+             <button class="m-btn" style="background:#ef4444; color:white; display:none;" onclick="Master.toggleEdit(this, false)">Cancel</button>
+             <button class="m-btn" style="background:#fee2e2; color:#b91c1c;" onclick="Master.setInactive(${gIdx})">Inactive</button>`
+          }
+        </div>
+      `;
+
+      grid.appendChild(div);
+    });
+
+    this.renderPagination();
+  },
+
+// --- DYNAMIC RECURRENCE CALENDAR LOGIC ---
+  showRecurrenceCal: function(rowId, gIdx) {
+      const container = document.getElementById(`cal-view-${rowId}`);
+      if (container.style.display === 'block') { 
+          container.style.display = 'none'; 
+          return; 
+      }
+      
+      const row = this.allData[gIdx];
+      
+      this.calState[rowId] = {
+          startDateStr: row[11],
+          endDateStr: row[13],
+          leadTimeStr: row[12],
+          every: row[5],
+          freq: row[6],
+          sat: row[7],
+          sun: row[8],
+          weekMode: row[9],
+          selectData: row[10],
+          month: new Date().getMonth(),
+          year: new Date().getFullYear()
+      };
+      
+      this.renderRecurrenceCalUI(rowId);
+      container.style.display = 'block';
+  },
+
+  changeCalMonth: function(rowId, delta) {
+      if (!this.calState[rowId]) return;
+      let st = this.calState[rowId];
+      st.month += delta;
+      if (st.month < 0) { st.month = 11; st.year--; }
+      if (st.month > 11) { st.month = 0; st.year++; }
+      this.renderRecurrenceCalUI(rowId);
+  },
+
+  renderRecurrenceCalUI: function(rowId) {
+      const st = this.calState[rowId];
+      const container = document.getElementById(`cal-view-${rowId}`);
+      if (!container) return;
+
+      const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      
+      let inclSat = String(st.sat).toLowerCase() === 'true' || String(st.sat) === 'inc';
+      let inclSun = String(st.sun).toLowerCase() === 'true' || String(st.sun) === 'inc';
+
+      // 1. BEAUTIFIED HEADER UI (Start -> Left, Freq -> Center, End -> Right)
+      let infoHtml = `
+      <div style="background:#f8fafc; padding:12px; border-radius:8px; margin-bottom:15px; border:1px solid #e2e8f0; font-size:11px; color:#334155; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; border-bottom:1px solid #cbd5e1; padding-bottom:8px;">
+              <div style="flex:1; text-align:left;">
+                  <b style="color:#1e293b;">Start DT:</b> <span style="color:#4f46e5; font-weight:600;">${st.startDateStr || '-'}</span>
+              </div>
+              <div style="flex:1; text-align:center;">
+                  <span style="background:#e0e7ff; color:#4f46e5; padding:4px 12px; border-radius:12px; font-weight:800; text-transform:uppercase; font-size:10px; letter-spacing:0.5px;">Freq: ${st.freq || '-'}</span>
+              </div>
+              <div style="flex:1; text-align:right;">
+                  <b style="color:#1e293b;">Expected End:</b> <span style="color:#ea580c; font-weight:600;">${st.endDateStr || '-'}</span>
+              </div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:16px;">
+              <div><b style="color:#1e293b;">Every:</b> ${st.every || '-'}</div>
+              <div><b style="color:#1e293b;">Sat:</b> <span style="color:${inclSat ? '#10b981' : '#ef4444'}; font-weight:bold;">${String(st.sat).toUpperCase()}</span></div>
+              <div><b style="color:#1e293b;">Sun:</b> <span style="color:${inclSun ? '#10b981' : '#ef4444'}; font-weight:bold;">${String(st.sun).toUpperCase()}</span></div>
+              ${st.freq === 'Week' ? `<div><b style="color:#1e293b;">Weeks No:</b> ${st.weekMode || '-'}</div>` : ''}
+              ${(st.freq === 'Week' || st.freq === 'Month' || st.freq === 'Year') ? `<div><b style="color:#1e293b;">Days/Dates:</b> ${st.selectData || '-'}</div>` : ''}
+          </div>
+      </div>
+      `;
+
+      // 2. PARSE EXACT DATES
+      const parseD = (dStr) => {
+          if(!dStr || dStr==='-') return null;
+          let str = String(dStr).trim().split(' ')[0]; 
+          let parts = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+          if (parts) return new Date(parseInt(parts[1], 10), parseInt(parts[2], 10)-1, parseInt(parts[3], 10));
+          parts = str.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+          if (parts) return new Date(parseInt(parts[3], 10), parseInt(parts[2], 10)-1, parseInt(parts[1], 10));
+          let d = new Date(str);
+          return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      };
+
+      let sDate = parseD(st.startDateStr) || new Date();
+      sDate.setHours(0,0,0,0);
+      let eDate = parseD(st.endDateStr);
+      let unit = st.freq || 'One-Time';
+      let everyNum = parseInt(st.every) || 1;
+      
+      let viewEnd = new Date(st.year, st.month + 1, 0);
+
+      // Calculate Timeline Span (Lead Days)
+      let spanDays = 0;
+      if (eDate && eDate >= sDate) {
+          spanDays = Math.ceil((eDate.getTime() - sDate.getTime()) / 86400000);
+      }
+
+      // Find Valid Working Day function
+      function getValidDate(dateObj) {
+          let d = new Date(dateObj);
+          let safety = 0;
+          while(safety < 30) {
+              let dow = d.getDay();
+              if ((dow === 6 && !inclSat) || (dow === 0 && !inclSun)) {
+                  d.setDate(d.getDate() + 1);
+                  safety++;
+              } else {
+                  break;
+              }
+          }
+          return d;
+      }
+
+      let execDates = [];
+
+      // 3. FORWARD GENERATOR (100% Accurate for Month/Year)
+      if (unit === 'Day') {
+          let cur = new Date(sDate);
+          let safety = 0;
+          while (cur <= viewEnd && safety < 10000) {
+              let validD = getValidDate(cur);
+              execDates.push(validD.getTime());
+              cur.setDate(cur.getDate() + everyNum);
+              safety++;
+          }
+      }
+      else if (unit === 'Week') {
+          let activeDaysMap = [];
+          let daysMap = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+          if (st.selectData) st.selectData.split(',').forEach(dStr => { let idx = daysMap.indexOf(dStr.trim().substring(0,3)); if(idx > -1) activeDaysMap.push(idx); });
+          
+          let activeWeeks = [];
+          if (st.weekMode === 'All' || !st.weekMode || st.weekMode === '-') activeWeeks = [1,2,3,4,5,6];
+          else {
+              let wMap = {'chk-week-first':1, 'chk-week-second':2, 'chk-week-third':3, 'chk-week-fourth':4, 'chk-week-fifth':5, 'First':1, 'Second':2, 'Third':3, 'Fourth':4, 'Fifth':5};
+              st.weekMode.split(',').forEach(wStr => { let val = wMap[wStr.trim()]; if(val) activeWeeks.push(val); });
+          }
+
+          let curWeekSun = new Date(sDate); curWeekSun.setDate(curWeekSun.getDate() - curWeekSun.getDay());
+          let safety = 0;
+          while (curWeekSun <= viewEnd && safety < 5000) {
+              let diffWeeks = Math.round((curWeekSun - (new Date(sDate).setDate(sDate.getDate() - sDate.getDay()))) / (7*86400000));
+              if (diffWeeks >= 0 && diffWeeks % everyNum === 0) {
+                  for (let i = 0; i < 7; i++) {
+                      if (activeDaysMap.includes(i) || activeDaysMap.length === 0) {
+                          let candidate = new Date(curWeekSun); candidate.setDate(candidate.getDate() + i);
+                          let weekOfMonth = Math.ceil(candidate.getDate() / 7);
+                          if (activeWeeks.includes(weekOfMonth) && candidate >= sDate) {
+                              let validD = getValidDate(candidate);
+                              execDates.push(validD.getTime());
+                          }
+                      }
+                  }
+              }
+              curWeekSun.setDate(curWeekSun.getDate() + 7);
+              safety++;
+          }
+      }
+      else if (unit === 'Month') {
+          let curMonthStart = new Date(sDate.getFullYear(), sDate.getMonth(), 1);
+          let targetDays = st.selectData ? st.selectData.split(',').map(n => parseInt(n.trim())).filter(n => !isNaN(n)) : [sDate.getDate()];
+          let safety = 0;
+          while (curMonthStart <= viewEnd && safety < 1200) {
+              let diffMonths = (curMonthStart.getFullYear() - sDate.getFullYear()) * 12 + (curMonthStart.getMonth() - sDate.getMonth());
+              if (diffMonths >= 0 && diffMonths % everyNum === 0) {
+                  targetDays.forEach(dayNum => {
+                      let candidate = new Date(curMonthStart.getFullYear(), curMonthStart.getMonth(), dayNum);
+                      if (candidate.getMonth() === curMonthStart.getMonth() && candidate >= sDate) {
+                          let validD = getValidDate(candidate);
+                          execDates.push(validD.getTime());
+                      }
+                  });
+              }
+              curMonthStart.setMonth(curMonthStart.getMonth() + 1);
+              safety++;
+          }
+      }
+      else if (unit === 'Year') {
+          let curYearStart = new Date(sDate.getFullYear(), 0, 1);
+          const mNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+          let targets = [];
+          if (st.selectData) {
+              st.selectData.split(',').forEach(sel => {
+                  let dMatch = sel.match(/\d+/); let dayNum = dMatch ? parseInt(dMatch[0]) : 1;
+                  let mNum = sDate.getMonth(); mNames.forEach((mName, idx) => { if (sel.includes(mName)) mNum = idx; });
+                  targets.push({m: mNum, d: dayNum});
+              });
+          } else targets.push({m: sDate.getMonth(), d: sDate.getDate()});
+
+          let safety = 0;
+          while (curYearStart <= viewEnd && safety < 100) {
+              let diffYears = curYearStart.getFullYear() - sDate.getFullYear();
+              if (diffYears >= 0 && diffYears % everyNum === 0) {
+                  targets.forEach(t => {
+                      let candidate = new Date(curYearStart.getFullYear(), t.m, t.d);
+                      if (candidate.getMonth() === t.m && candidate >= sDate) {
+                          let validD = getValidDate(candidate);
+                          execDates.push(validD.getTime());
+                      }
+                  });
+              }
+              curYearStart.setFullYear(curYearStart.getFullYear() + 1);
+              safety++;
+          }
+      }
+
+      // 4. MAP EXECUTION & SPAN DATES FOR CURRENT VIEW
+      let activeSet = new Set();
+      let spanSet = new Set();
+
+      execDates.forEach(time => {
+          let d = new Date(time);
+          if (d.getFullYear() === st.year && d.getMonth() === st.month) activeSet.add(d.getDate());
+          
+          for (let i = 1; i <= spanDays; i++) {
+              let sd = new Date(time); sd.setDate(sd.getDate() + i);
+              let dow = sd.getDay();
+              if ((dow === 6 && !inclSat) || (dow === 0 && !inclSun)) continue;
+              if (sd.getFullYear() === st.year && sd.getMonth() === st.month) spanSet.add(sd.getDate());
+          }
+      });
+
+      // 5. HTML BUILDER
+      const daysInMonth = new Date(st.year, st.month + 1, 0).getDate();
+      const firstDay = new Date(st.year, st.month, 1).getDay();
+
+      let calHtml = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <button type="button" onclick="Master.changeCalMonth('${rowId}', -1)" style="background:#f8fafc; border:1px solid #cbd5e1; padding:4px 12px; border-radius:4px; cursor:pointer; font-weight:bold; color:#475569; transition:0.2s;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f8fafc'">&lt; Prev</button>
+          <div style="font-weight:bold; color:#1e293b; font-size:14px;">${monthNames[st.month]} ${st.year}</div>
+          <button type="button" onclick="Master.changeCalMonth('${rowId}', 1)" style="background:#f8fafc; border:1px solid #cbd5e1; padding:4px 12px; border-radius:4px; cursor:pointer; font-weight:bold; color:#475569; transition:0.2s;" onmouseover="this.style.background='#e2e8f0'" onmouseout="this.style.background='#f8fafc'">Next &gt;</button>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; text-align:center; font-size:11px; font-weight:bold; color:#64748b; margin-bottom:6px;">
+          <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; text-align:center; font-size:13px;">
+      `;
+
+      for (let i = 0; i < firstDay; i++) { calHtml += `<div></div>`; }
+      
+      for (let d = 1; d <= daysInMonth; d++) {
+          let isExec = activeSet.has(d);
+          let isSpan = spanSet.has(d) && !isExec;
+
+          let bg = '#f1f5f9';
+          let col = '#1e293b';
+          let fw = 'normal';
+          let border = '1px solid #e2e8f0';
+
+          if (isExec) {
+              bg = '#f97316';   // Solid Orange for Start/Execution Date
+              col = 'white';
+              fw = 'bold';
+              border = 'none';
+          } else if (isSpan) {
+              bg = '#ffedd5';   // Light Orange Background for Middle Dates
+              col = '#ea580c';  // Orange Text Color
+              fw = 'bold';
+              border = 'none';
+          }
+
+          calHtml += `<div style="background:${bg}; color:${col}; padding:8px 0; border-radius:6px; font-weight:${fw}; border:${border};">${d}</div>`;
+      }
+      calHtml += `</div>
+      
+      <div style="margin-top: 15px; display:flex; flex-wrap:wrap; gap:12px; font-size:10px; justify-content:center; color:#64748b;">
+          <div style="display:flex; align-items:center; gap:4px;"><div style="width:12px; height:12px; background:#f97316; border-radius:2px;"></div> Task Execution Date</div>
+          <div style="display:flex; align-items:center; gap:4px;"><div style="width:12px; height:12px; background:#ffedd5; border-radius:2px;"></div> Active Duration (Orange Text)</div>
+      </div>
+      `;
+
+      container.innerHTML = `
+         <div style="background:white; border:1px solid #cbd5e1; border-radius:8px; padding:15px; box-shadow:0 4px 6px -1px rgba(0,0,0,0.05);">
+           ${infoHtml}
+           ${calHtml}
+         </div>
+      `;
+  },
+  // --- FILE UPLOAD TO GOOGLE DRIVE ---
+  handleUpload: function(fileInput, targetInputId) {
+    const file = fileInput.files[0];
+    if (!file) return;
+    
+    const targetInput = document.getElementById(targetInputId);
+    targetInput.value = "⏳ Uploading to Drive...";
+    
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const base64Data = e.target.result.split(",")[1];
+      
+      google.script.run
+        .withSuccessHandler(url => {
+            targetInput.value = url;
+            alert("✅ File Uploaded successfully!");
+        })
+        .withFailureHandler(err => {
+            targetInput.value = "";
+            alert("❌ Upload failed: " + err.message);
+        })
+        .uploadToDrive(file.name, file.type, base64Data);
+    };
+    reader.readAsDataURL(file);
+  },
+
+  // --- UI ACTIONS ---
+  toggleExpand: function(btn, id) {
+    const cont = document.getElementById('desc-cont-'+id);
+    const isHidden = cont.style.display === 'none';
+    cont.style.display = isHidden ? 'block' : 'none';
+    btn.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
+  },
+
+  toggleEdit: function(btn, isEdit) {
+    const card = btn.closest('.m-card');
+    card.querySelectorAll('.m-view').forEach(v => v.style.display = isEdit ? 'none' : 'block');
+    card.querySelectorAll('.m-edit-in').forEach(i => i.style.display = isEdit ? 'block' : 'none');
+    const b = card.querySelectorAll('button.m-btn');
+    b[0].style.display = isEdit ? 'none' : 'block';
+    b[1].style.display = isEdit ? 'block' : 'none';
+    b[2].style.display = isEdit ? 'block' : 'none';
+    b[3].style.display = isEdit ? 'none' : 'block';
+    
+    const expandCont = card.querySelector('[id^="desc-cont-"]');
+    if(isEdit) expandCont.style.display = 'block';
+  },
+
+  save: function(btn, gIdx) {
+    const card = btn.closest('.m-card');
+    const row = [...this.allData[gIdx]];
+    
+    // --- STRICT FORMAT RESTRICTION (000:00:00) ---
+    const leadTimeInput = card.querySelector('[data-col="12"]');
+    if (leadTimeInput) {
+        const leadVal = leadTimeInput.value.trim();
+        if (!/^\d{3}:[0-5]\d:[0-5]\d$/.test(leadVal)) {
+            alert("Strict Format Required: Lead time must be exactly in HHH:MM:SS format (e.g., 005:30:00).");
+            leadTimeInput.value = ''; 
+            leadTimeInput.focus();    
+            return;                  
+        }
+    }
+
+    card.querySelectorAll('[data-col]').forEach(inp => { 
+      row[inp.dataset.col] = inp.value; 
+    });
+
+    btn.innerText = "⏳";
+    btn.disabled = true;
+
+    google.script.run
+      .withSuccessHandler(() => {
+        this.loadData();
+        alert("Changes saved successfully!");
+      })
+      .updateMasterRecord(gIdx, row);
+  },
+
+  setInactive: function(gIdx) {
+    if(confirm("Confirm: Mark Inactive?")) {
+      google.script.run
+        .withSuccessHandler(() => this.loadData())
+        .markTaskInactive(gIdx);
+    }
+  },
+
+  // --- PAGINATION ---
+  renderPagination: function() {
+    const pagin = document.getElementById('masterPagination');
+    if (!pagin) return;
+
+    const total = Math.ceil(this.filteredData.length / this.pageSize);
+    let h = ''; 
+    let current = parseInt(this.currentPage) || 1;
+
+    for(let i = 1; i <= total; i++) {
+        let isActive = (current === i);
+        let bg = isActive ? '#4f46e5' : 'white';
+        let col = isActive ? 'white' : '#1e293b';
+        let weight = isActive ? 'bold' : 'normal';
+        
+        h += `<button onclick="Master.goToPage(${i})" style="padding:8px 15px; margin:2px; background:${bg}; color:${col}; font-weight:${weight}; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer; transition:0.2s;">${i}</button>`;
+    }
+    pagin.innerHTML = h;
+  },
+
+  goToPage: function(p) { 
+    this.currentPage = parseInt(p); 
+    this.render(); 
+    window.scrollTo({ top: 0, behavior: 'smooth' }); 
+  }
+};
+
+// Lead Time Auto Duration Format (Edit Mode)
+document.addEventListener('input', function(e) {
+  if (!e.target.classList.contains('lead-time-edit')) return;
+
+  let value = e.target.value.replace(/\D/g, '');
+  if (value.length > 7) value = value.substring(0, 7);
+
+  let formatted = '';
+  if (value.length > 4) {
+      formatted = value.substring(0, value.length - 4) + ':' + value.substring(value.length - 4, value.length - 2) + ':' + value.substring(value.length - 2);
+  } else if (value.length > 2) {
+      formatted = value.substring(0, value.length - 2) + ':' + value.substring(value.length - 2);
+  } else {
+      formatted = value;
+  }
+
+  e.target.value = formatted;
+});
+
+// Window click to close dropdowns
+window.onclick = function(event) { 
+  if (!event.target.matches('.drop-btn')) { 
+      document.querySelectorAll('.drop-content').forEach(d => d.style.display = 'none'); 
+  } 
+}
+
+// Initial Load
+document.addEventListener('DOMContentLoaded', () => Master.loadData());
+</script>
