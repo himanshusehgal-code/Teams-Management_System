@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "teams-management-system",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-14",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "teams-management-demo-db",
+      "database_id": "5a094e52-34ae-46f9-926e-d07713d7360b"
+    }
+  ],
+  "vars": { "DEMO_MODE": "true" }
+}

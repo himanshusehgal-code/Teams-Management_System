@@ -1,0 +1,237 @@
+<script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+  <style>
+    html { overflow-y: scroll; }
+    body { font-family: 'DM Sans', sans-serif; background-color: #f8fafc; font-size: 16px; }
+    #my-tasks-view { min-height: 100vh; display: none; }
+    .animate-fade-in { animation: fadeInUp 0.4s ease-out forwards; }
+    @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .task-card { background: #ffffff; border-radius: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; transition: all 0.2s ease; width: 100%; }
+    .task-card:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+    .card-validate { border-left: 6px solid #f97316; background: #fff7ed; }
+    .card-overdue { background-color: #fff1f2 !important; border-color: #fda4af !important; }
+
+    .task-input { font-size: 1rem; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; width: 100%; background-color: #f8fafc; transition: all 0.2s; }
+    .task-input:focus { border-color: #3b82f6; background-color: #fff; outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+
+    .status-3d { position: relative; background: linear-gradient(180deg,#ffffff 0%,#f8fafc 100%); border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); transition: all 0.2s; overflow: hidden; }
+    .status-3d:hover { transform: translateY(-3px); border-color: #cbd5e1; }
+    .status-3d.active { 
+        background: #e2e8f0; /* Grey background jab tab select ho */
+        border: 2px solid #3b82f6; 
+        transform: translateY(-2px); 
+        box-shadow: inset 0 2px 5px rgba(0,0,0,0.06); /* Thoda pressed feel dene ke liye */
+    }
+    .custom-dropdown { position: absolute; z-index: 50; background: #fff; max-height: 300px; overflow-y: auto; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.15); border: 1px solid #e2e8f0; }
+    .chk-custom { width: 18px; height: 18px; accent-color: #3b82f6; }
+
+    /* COMMENTS UI & MENTIONS */
+    .modal-backdrop { background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px); }
+    
+    .type-bubble { padding: 6px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid #e2e8f0; transition: 0.2s; background: #f1f5f9; color:#475569; }
+    .selected-ask { background-color: #dcfce7 !important; color: #166534 !important; border-color: #86efac !important; }
+    .selected-msg { background-color: #dbeafe !important; color: #1e40af !important; border-color: #93c5fd !important; }
+
+    .mention-dropdown { position: absolute; max-height: 220px; overflow-y: auto; background: white; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2); z-index: 99999; top: 100%; left: 0; width: 100%; margin-top: 4px; }
+    .mention-option { padding: 10px 14px; cursor: pointer; border-bottom: 1px solid #f1f5f9; }
+    .mention-option:hover, .mention-option.selected { background: #f0f9ff; }
+    .mention-bubble { background: #dbeafe; color: #1e40af; padding: 2px 6px; border-radius: 999px; font-weight: 600; margin-right: 4px; display:inline-block; }
+
+    .scrollbar-thin::-webkit-scrollbar { width: 5px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    
+    .mini-composer-card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-top: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+    .mini-input { width: 100%; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; font-size: 0.95rem; outline: none; background: #f9fafb; margin-top: 8px; }
+    .mini-input:focus { background: #ffffff; border-color: #bfdbfe; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+  </style>
+</head>
+
+<body>
+  <div id="my-tasks-view" class="h-full p-4 w-full">
+    
+    <div class="flex flex-col xl:flex-row gap-6 mb-8 items-start">
+        
+        <div class="flex-1 w-full flex flex-col gap-6">
+            <div class="animate-fade-in flex flex-col sm:flex-row justify-between gap-4 items-center">
+              <div>
+                <h1 class="text-4xl font-extrabold text-slate-800 tracking-tight">My Tasks</h1>
+                <p class="text-slate-500 text-base mt-1 font-medium">Manage your daily workflow</p>
+              </div>
+              <div>
+                <span class="text-xs font-bold bg-green-100 text-green-700 px-5 py-2 rounded-full border border-green-200 uppercase tracking-wide shadow-sm flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse"></span> Live Updates
+                </span>
+              </div>
+            </div>
+
+            <div id="task-filter-bar" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col md:flex-row gap-4 items-center justify-between hidden relative z-40 animate-fade-in">
+              <div id="filter-mode-toggle" class="bg-slate-100 p-2 rounded-full flex items-center gap-1 shadow-inner hidden">
+                <button onclick="window.MyTask.setMode('Me')" id="btn-mode-me" class="flex items-center gap-2 px-6 py-2 rounded-full text-sm font-bold transition-all shadow-sm">Me</button>
+                <button onclick="window.MyTask.setMode('Team')" id="btn-mode-team" class="flex items-center gap-2 px-6 py-2 rounded-full text-sm font-medium text-slate-500 hover:text-slate-700 transition-all">My Team</button>
+              </div>
+              <div class="flex items-center gap-3 flex-wrap">
+  
+                <div class="relative flex items-center">
+                    <i class="fas fa-hashtag absolute left-3 text-slate-400 text-sm"></i>
+                    <input type="text" id="task-search-input" placeholder="Task ID..." 
+                           class="pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 hover:bg-white focus:bg-white focus:border-blue-300 focus:ring-2 focus:ring-blue-100 outline-none transition-all shadow-sm w-32 md:w-40"
+                           oninput="window.MyTask.setSearchFilter()">
+                </div>
+
+                <div class="relative flex items-center">
+                    <i class="fas fa-search absolute left-3 text-slate-400 text-sm"></i>
+                    <input type="text" id="task-title-search-input" placeholder="Search Title..." 
+                           class="pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 hover:bg-white focus:bg-white focus:border-blue-300 focus:ring-2 focus:ring-blue-100 outline-none transition-all shadow-sm w-48 md:w-56"
+                           oninput="window.MyTask.setSearchFilter()">
+                </div>
+                <div id="filter-team-container" class="relative hidden">
+                  <button onclick="window.MyTask.toggleTeamDropdown(event)" class="flex items-center gap-2 px-5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 hover:bg-white hover:border-blue-300 transition-all shadow-sm">Select Teams</button>
+                  <div id="dd-team-list" class="custom-dropdown hidden absolute top-full mt-2 left-0 w-64 rounded-xl p-2 bg-white border border-slate-100 shadow-xl z-50"></div>
+                </div>
+                <div id="filter-emp-container" class="relative hidden">
+                  <button onclick="window.MyTask.toggleEmpDropdown(event)" class="flex items-center gap-2 px-5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 hover:bg-white hover:border-blue-300 transition-all shadow-sm">Select Doers</button>
+                  <div id="dd-emp-list" class="custom-dropdown hidden absolute top-full mt-2 left-0 w-64 rounded-xl p-2 bg-white border border-slate-100 shadow-xl z-50"></div>
+                </div>
+                <div id="filter-type-container" class="relative">
+                    <button onclick="window.MyTask.toggleTypeDropdown(event)" class="flex items-center gap-2 px-5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 hover:bg-white hover:border-blue-300 transition-all shadow-sm">Select Type</button>
+                    <div id="dd-type-list" class="custom-dropdown hidden absolute top-full mt-2 left-0 w-64 rounded-xl p-2 bg-white border border-slate-100 shadow-xl z-50"></div>
+                </div>
+                <div id="filter-freq-container" class="relative">
+                    <button onclick="window.MyTask.toggleFreqDropdown(event)" class="flex items-center gap-2 px-5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-slate-600 hover:bg-white hover:border-blue-300 transition-all shadow-sm">Frequency</button>
+                    <div id="dd-freq-list" class="custom-dropdown hidden absolute top-full mt-2 left-0 w-64 rounded-xl p-2 bg-white border border-slate-100 shadow-xl z-50"></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-3">
+                <button onclick="window.MyTask.resetFilters()" class="group flex items-center gap-2 px-5 py-2.5 text-sm font-bold bg-white text-slate-500 rounded-lg border border-slate-200 hover:text-red-500 hover:bg-red-50 transition-all shadow-sm">Reset</button>
+                <div id="active-filter-desc" class="text-xs font-bold uppercase tracking-wider text-slate-400 bg-slate-50 px-4 py-1.5 rounded border border-slate-100">Loading...</div>
+              </div>
+            </div>
+
+            <div id="status-boards-area" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6 w-full"></div>
+        </div>
+
+        <div id="pending-asks-container" class="hidden animate-fade-in w-[350px] md:w-[420px] shrink-0 fixed top-24 right-8 z-[100] shadow-2xl rounded-2xl"></div>
+    </div>
+    
+    <div id="pagination-bar" class="flex justify-end items-center mb-6 animate-fade-in"></div>
+
+    <div class="flex flex-col gap-8 animate-fade-in w-full">
+      <div id="my-task-list" class="flex flex-col gap-8 w-full"></div>
+    </div>
+  </div>
+
+  <div id="reopenModal" class="fixed inset-0 bg-black/40 hidden z-50 flex items-center justify-center backdrop-blur-sm">
+    <div class="bg-white rounded-xl p-8 w-[500px] shadow-2xl transform transition-all">
+      <h3 class="font-bold text-2xl mb-6 flex items-center gap-2 text-slate-800"><span class="text-yellow-500 text-2xl">⚠️</span> Re-Open Task</h3>
+      <div class="mb-4">
+        <label class="block text-sm font-bold text-slate-500 mb-2">Start Time (Now)</label>
+        <input id="ro-start" readonly class="task-input bg-slate-100 text-slate-500 cursor-not-allowed">
+      </div>
+      <div class="mb-4">
+        <label class="block text-sm font-bold text-slate-700 mb-2">New Lead Time (HHH:MM:SS)</label>
+        <input id="ro-lead" maxlength="10" class="task-input border-yellow-300 focus:ring-yellow-200 focus:border-yellow-400" placeholder="HHH:MM:SS" oninput="window.MyTask.calculateExpectedEnd()">
+      </div>
+      <div class="mb-6">
+        <label class="block text-sm font-bold text-slate-700 mb-2">Expected End</label>
+        <input id="ro-end" readonly class="task-input bg-slate-50 text-slate-600 font-medium">
+      </div>
+      <div class="flex justify-end gap-4 pt-2">
+        <button onclick="window.MyTask.closeReopenModal()" class="px-6 py-2.5 rounded-lg text-slate-600 hover:bg-slate-100 font-bold text-base">Cancel</button>
+        <button onclick="window.MyTask.confirmReopen()" class="px-6 py-2.5 bg-yellow-400 hover:bg-yellow-500 text-black rounded-lg font-bold text-base shadow-sm">Confirm Re-Open</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editTimeModal" class="fixed inset-0 bg-black/40 hidden z-50 flex items-center justify-center backdrop-blur-sm">
+    <div class="bg-white rounded-xl p-8 w-[500px] shadow-2xl transform transition-all">
+      <h3 class="font-bold text-2xl mb-6 flex items-center gap-2 text-slate-800"><span class="text-blue-500 text-2xl">⏱️</span> Edit Lead Time</h3>
+      <div class="mb-4">
+        <label class="block text-sm font-bold text-slate-500 mb-2">Start Time (Original)</label>
+        <input id="et-start" readonly class="task-input bg-slate-100 text-slate-500 cursor-not-allowed">
+      </div>
+      <div class="mb-4">
+        <label class="block text-sm font-bold text-slate-700 mb-2">New Lead Time (HHH:MM:SS)</label>
+        <input id="et-lead" maxlength="10" class="task-input border-blue-300 focus:ring-blue-200 focus:border-blue-400" placeholder="HHH:MM:SS" oninput="window.MyTask.calculateEditExpectedEnd()">
+      </div>
+      <div class="mb-6">
+        <label class="block text-sm font-bold text-slate-700 mb-2">Calculated Expected End</label>
+        <input id="et-end" readonly class="task-input bg-slate-50 text-slate-600 font-medium">
+      </div>
+      <div class="flex justify-end gap-4 pt-2">
+        <button onclick="window.MyTask.closeEditTimeModal()" class="px-6 py-2.5 rounded-lg text-slate-600 hover:bg-slate-100 font-bold text-base">Cancel</button>
+        <button onclick="window.MyTask.confirmEditTime()" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-base shadow-sm">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mainComposerModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4">
+    <div class="modal-backdrop absolute inset-0" onclick="window.MyTask.closeMainComposer()"></div>
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl relative z-10 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
+      <div class="p-5 border-b bg-indigo-600 text-white flex justify-between items-center flex-shrink-0">
+        <div>
+           <h3 class="font-bold uppercase text-lg tracking-widest">Start New Thread</h3>
+           <div id="main-composer-info" class="text-xs opacity-80 mt-1"></div>
+        </div>
+        <button onclick="window.MyTask.closeMainComposer()" class="text-3xl hover:text-red-200 leading-none">&times;</button>
+      </div>
+      
+      <div class="p-6 flex-1 overflow-y-auto pb-10" style="min-height: 300px;">
+        <div class="relative w-full mb-6">
+           <div id="modal-comment-input" contenteditable="true" class="task-input min-h-[120px] bg-slate-50 border focus:bg-white text-black text-lg" placeholder="Start typing with @ to mention someone..."></div>
+           <div id="main-mention-dropdown" class="mention-dropdown hidden"></div>
+        </div>
+        <div id="dynamic-type-area-main" class="mb-4"></div>
+      </div>
+      
+      <div class="p-5 border-t bg-slate-50 flex justify-between items-start gap-4 flex-shrink-0">
+        <div class="flex flex-col gap-2 flex-wrap max-w-[50%]">
+            <label class="cursor-pointer bg-white border border-slate-300 px-4 py-2 rounded-lg text-slate-600 font-bold hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-all w-max">
+                <i class="fas fa-paperclip text-slate-400"></i> Attach Files (Max 10)
+                <input type="file" class="hidden" multiple id="main-composer-file" onchange="window.MyTask.handleComposerFileSelect(this, 'main')">
+            </label>
+            <div id="main-file-preview-name" class="flex flex-wrap"></div>
+            <button id="main-file-clear" class="hidden w-max text-red-500 font-bold hover:bg-red-50 px-3 py-1 rounded bg-white border border-red-100 shadow-sm mt-1 text-xs" onclick="window.MyTask.clearComposerFile('main')">Clear All Files</button>
+        </div>
+        <div class="flex gap-4 self-center">
+            <button onclick="window.MyTask.closeMainComposer()" class="px-6 py-3 text-slate-500 font-bold hover:bg-slate-200 rounded-lg">Cancel</button>
+            <button id="modal-send-btn" onclick="window.MyTask.submitMainThread()" class="px-10 py-3 bg-indigo-600 text-white rounded-lg font-bold shadow-lg opacity-50 cursor-not-allowed text-lg" disabled>Post Thread</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="replyModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4">
+    <div class="modal-backdrop absolute inset-0" onclick="window.MyTask.closeReplyModal()"></div>
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl relative z-10 overflow-hidden animate-fade-in flex flex-col max-h-[90vh]">
+      <div class="p-5 border-b bg-emerald-600 text-white flex justify-between items-center flex-shrink-0">
+        <h3 class="font-bold uppercase text-lg tracking-widest" id="reply-modal-title">Reply</h3>
+        <button onclick="window.MyTask.closeReplyModal()" class="text-3xl hover:text-red-200 leading-none">&times;</button>
+      </div>
+      
+      <div class="p-6 flex-1 overflow-y-auto pb-10" style="min-height: 300px;">
+        <div class="relative w-full mb-6">
+           <div id="modal-reply-input" contenteditable="true" class="task-input min-h-[120px] bg-slate-50 border focus:bg-white text-black text-lg" placeholder="Start typing with @ to mention..."></div>
+           <div id="reply-mention-dropdown" class="mention-dropdown hidden"></div>
+        </div>
+        <div id="dynamic-type-area-reply" class="mb-4"></div>
+      </div>
+      
+      <div class="p-5 border-t bg-slate-50 flex justify-between items-start gap-4 flex-shrink-0">
+        <div class="flex flex-col gap-2 flex-wrap max-w-[50%]">
+            <label class="cursor-pointer bg-white border border-slate-300 px-4 py-2 rounded-lg text-slate-600 font-bold hover:bg-slate-50 shadow-sm flex items-center gap-2 transition-all w-max">
+                <i class="fas fa-paperclip text-slate-400"></i> Attach Files (Max 10)
+                <input type="file" class="hidden" multiple id="reply-composer-file" onchange="window.MyTask.handleComposerFileSelect(this, 'reply')">
+            </label>
+            <div id="reply-file-preview-name" class="flex flex-wrap"></div>
+            <button id="reply-file-clear" class="hidden w-max text-red-500 font-bold hover:bg-red-50 px-3 py-1 rounded bg-white border border-red-100 shadow-sm mt-1 text-xs" onclick="window.MyTask.clearComposerFile('reply')">Clear All Files</button>
+        </div>
+        <div class="flex gap-4 self-center">
+            <button onclick="window.MyTask.closeReplyModal()" class="px-6 py-3 text-slate-500 font-bold hover:bg-slate-200 rounded-lg">Cancel</button>
+            <button id="modal-reply-btn" onclick="window.MyTask.submitReply()" class="px-10 py-3 bg-emerald-600 text-white rounded-lg font-bold shadow-lg opacity-50 cursor-not-allowed text-lg" disabled>Send Reply</button>
+        </div>
+      </div>
+    </div>
+  </div>

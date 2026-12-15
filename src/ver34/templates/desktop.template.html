@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1200">
+    <title>Task Delegation</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <?!= include('css/base.css'); ?>
+  </head>
+  <body>
+
+<div id="auth-container" class="split-wrapper" style="display:none;">
+  <div class="login-panel">
+    <div class="login-content">
+
+      <div class="auth-header">
+        <h1 class="app-title">Task Delegation</h1>
+        <p class="subtitle">Secure Company Login</p>
+      </div>
+
+      <div id="auto-login-section" style="margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid #f1f5f9;">
+        
+        <p style="font-size: 13px; color: #64748b; margin-bottom: 12px;">
+          Detected Business Account:
+        </p>
+
+        <? if (detectedEmail) { ?>
+          <button id="btn-auto-login"
+                  class="btn-primary"
+                  style="background: #10b981; color: white; border: none; cursor: pointer; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);"
+                  onclick="Auth.loginWithEmail('<?= detectedEmail ?>')">
+            Login as <?= detectedEmail ?>
+          </button>
+        <? } else { ?>
+          <button id="btn-auto-login"
+                  class="btn-primary"
+                  disabled
+                  style="background: #94a3b8; box-shadow: none; cursor: not-allowed;">
+            No Account Detected
+          </button>
+        <? } ?>
+
+        <div style="text-align:center; margin-top:15px; position:relative;">
+          <span style="background:white; padding:0 10px; font-size:12px; color:#cbd5e1; position:relative; z-index:1;">
+            OR
+          </span>
+          <hr style="position:absolute; top:50%; width:100%; border:0; border-top:1px solid #f1f5f9; margin:0;">
+        </div>
+      </div>
+
+          <div id="step-mobile">
+            <input type="tel"
+                   id="login-mobile"
+                   placeholder="Mobile Number (e.g. 9876543210)"
+                   class="clean-input">
+            <button class="btn-primary" onclick="Auth.requestOtp()">
+              Get WhatsApp OTP
+            </button>
+          </div>
+
+          <div id="step-otp" style="display:none;">
+            <input type="text"
+                   id="login-otp"
+                   placeholder="Enter 6-digit OTP"
+                   class="clean-input">
+            <button class="btn-primary" onclick="Auth.verifyOtp()">
+              Verify & Login
+            </button>
+            <button class="btn-link" onclick="Auth.reset()">
+              Change Number
+            </button>
+          </div>
+
+          <div id="login-status" class="status-msg"></div>
+
+        </div>
+      </div>
+
+      <div class="hero-panel">
+        <div class="hero-container">
+          <div class="grid-bg"></div>
+
+          <div class="hero-content">
+            <div style="flex:1; z-index:2;">
+
+              <div style="margin-bottom:25px;">
+                <img src="https://ik.imagekit.io/ohfplhmli/HoseXperts%20Complete%20-%20PNG.png?updatedAt=1753774928776"
+                     alt="Logo"
+                     style="width:300px; height:100px; filter:drop-shadow(0 0 15px rgba(139,92,246,0.6));">
+              </div>
+
+              <h1 class="hero-heading">
+                Streamline Team <br>Collaboration
+              </h1>
+
+              <p class="hero-desc">
+                Organize, delegate, and track tasks efficiently across your entire team.
+              </p>
+
+              <div class="pills-row">
+                <div class="feature-pill dark-pill"><span>✅ Track Progress</span></div>
+                <div class="feature-pill dark-pill"><span>👥 Team Sync</span></div>
+                <div class="feature-pill dark-pill"><span>⚡ Fast Updates</span></div>
+              </div>
+
+            </div>
+
+            <div class="hero-visual">
+              <div class="node-center">
+                <div class="stick-figure"></div>
+              </div>
+
+              <div class="orbit-container">
+                <div class="node-small top"></div>
+                <div class="node-small left"></div>
+                <div class="node-small right"></div>
+              </div>
+
+              <div class="visual-glow"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    <iframe 
+      id="otp-bot-iframe"
+      src="https://script.google.com/a/macros/hosexperts.com/s/AKfycbzjyGrRbM-Hq8d5RZGOhmdVWR51M639MdUBFZh2RX3am2ufvIv1GeRe4mbQQ3lDv8O4/exec" 
+      allow="microphone; camera"
+      style="position: fixed; bottom: 20px; right: 20px; width: 380px; height: 600px; border: none; z-index: 9999; background: transparent;">
+    </iframe>
+
+</div> 
+<div id="app-container" style="display:none;">
+   <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <h3 class="sidebar-logo">Task Delegation</h3>
+          <button class="toggle-btn" onclick="toggleSidebar()" title="Toggle Sidebar">☰</button>
+        </div>
+        
+        <div class="nav-menu">
+          <button class="nav-btn active" id="nav-dashboard" onclick="Router.navigate('dashboard')">
+            <span class="nav-icon">🏠</span> <span class="nav-text">Dashboard</span>
+          </button>
+
+          <button class="nav-btn" id="nav-delegate" onclick="Router.navigate('delegate')" style="display:none;">
+            <span class="nav-icon">📝</span> <span class="nav-text">Delegate Task</span>
+          </button>
+
+          <button class="nav-btn" id="nav-master" onclick="Router.navigate('master')" style="display:none;">
+            <span class="nav-icon">🔑</span> <span class="nav-text">Master</span>
+          </button>
+
+          <button class="nav-btn" id="nav-mytasks" onclick="Router.navigate('mytasks')">
+            <span class="nav-icon">📋</span> <span class="nav-text">My Tasks</span>
+          </button>
+
+          <button class="nav-btn" id="nav-access" onclick="Router.navigate('access')" style="display:none;">
+            <span class="nav-icon">⚙️</span> <span class="nav-text">Settings</span>
+          </button>
+        </div>
+
+        <div class="user-profile-section">
+          <div id="user-profile-display"></div>
+        </div>
+      </div>
+      <div id="main-content"></div>
+</div>
+<script>
+      // AUTO-HIDE BOT WHEN APP OPENS
+      window.addEventListener('DOMContentLoaded', () => {
+        const appContainer = document.getElementById('app-container');
+        const observer = new MutationObserver((mutations) => {
+          mutations.forEach((mutation) => {
+            if (mutation.attributeName === 'style') {
+              if (appContainer.style.display !== 'none') {
+                const botIframe = document.getElementById('otp-bot-iframe');
+                if (botIframe) botIframe.style.display = 'none';
+              }
+            }
+          });
+        });
+        if(appContainer) observer.observe(appContainer, { attributes: true });
+      });
+    </script>
+
+    <?!= include('TaskDelegationForm'); ?>
+    <?!= include('UserAccess'); ?>
+    <script>
+      window.URL_PARAMS = <?!= typeof urlParams !== 'undefined' ? urlParams : '{}' ?>;
+    </script>
+    <?!= include('js/api.js'); ?>
+    <?!= include('js/state.js'); ?>
+    <?!= include('js/app.js'); ?>
+    <?!= include('js/auth.js'); ?>
+    <?!= include('MyTask'); ?>
+   <?!= include('MyTaskjs'); ?>
+   <?!= include('Masterindex'); ?>
+
+  </body>
+</html>
