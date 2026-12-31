@@ -61,3 +61,22 @@ npm test
 3. Configure your storage environment variables and deploy.
 
 See **[DOCUMENTATION.md](DOCUMENTATION.md)** for complete setup instructions.
+
+## Isolated SQLite Demo (separate service)
+
+The demo is a separate application deployment, not a login mode that shares the production database. Set `DEMO_MODE=true` on the demo service only. In this mode the server ignores saved production storage configuration, uses the SQLite file specified by `DEMO_SQLITE_PATH`, seeds sample teams and tasks on first boot, and disables the setup/storage-configuration endpoints. Production deployments remain on their independently configured PostgreSQL or Google Sheets storage.
+
+Demo credentials: username `demo`, password `demo@1234`. The password is salted and hashed before it is stored in SQLite. Change `DEMO_ADMIN_PASSWORD` in the demo service environment to rotate it.
+
+For Render, create a **second Web Service** from this repository/branch and attach a persistent disk mounted at `/var/data`. Use the settings shown in `render.demo.yaml`:
+- Build: `npm ci`
+- Start: `npm start`
+- Node: `22.16.0` or newer (the demo uses Node's built-in `node:sqlite`)
+- `DEMO_MODE=true`
+- `DEMO_SQLITE_PATH=/var/data/demo.sqlite`
+- `DEMO_ADMIN_USERNAME=demo`
+- `DEMO_ADMIN_PASSWORD=demo@1234`
+- `JWT_SECRET`: generate a unique secret for the demo service
+- Persistent disk: mount `/var/data` (1 GB is sufficient for a demo)
+
+Do not point the demo service at the production database or share its disk. SQLite files, WAL files and local `data/` are ignored by Git and must never be committed. A persistent disk is required on Render; without it, demo data can be lost when the service is replaced or redeployed.

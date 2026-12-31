@@ -9,3 +9,8 @@ yarn-debug.log*
 yarn-error.log*
 .DS_Store
 Thumbs.db
+
+# Local demo databases (never commit user data)
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

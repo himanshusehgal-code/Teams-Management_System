@@ -1,5 +1,5 @@
 // Storage adapters. Every adapter implements: init(), test(), get(name), set(name, value)
-// Names: meta (object), employees, masters, tasks, archive (arrays). Pick one with STORAGE=postgres|sheets|file
+// Names: meta (object), employees, masters, tasks, archive (arrays). Pick one with STORAGE=postgres|sheets|file, or DEMO_MODE=true for isolated SQLite
 const path = require('path');
 const fs = require('fs');
 
@@ -113,6 +113,27 @@ function createSheetsAdapter(id, credsJson) {
   };
 }
 
+function createSQLiteAdapter(file) {
+  // Node.js 22+ built-in SQLite. The database file lives outside the repository.
+  const { DatabaseSync } = require('node:sqlite');
+  const dbPath = file || process.env.DEMO_SQLITE_PATH || path.join(dataDir, 'demo.sqlite');
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+  db.exec('CREATE TABLE IF NOT EXISTS app_data (name TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+  const read = db.prepare('SELECT data FROM app_data WHERE name = ?');
+  const write = db.prepare('INSERT INTO app_data(name,data,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(name) DO UPDATE SET data=excluded.data, updated_at=CURRENT_TIMESTAMP');
+  return {
+    kind: 'sqlite',
+    file: dbPath,
+    async init() { db.exec('SELECT 1'); },
+    async test() { db.exec('SELECT 1'); return 'Connected to isolated SQLite demo database.'; },
+    async get(n) { const row = read.get(n); return row ? JSON.parse(row.data) : empty(n); },
+    async set(n, v) { write.run(n, JSON.stringify(v)); },
+    async close() { db.close(); }
+  };
+}
+
 function createFileAdapter(dir) {
   const d = dir || dataDir;
   return {
@@ -141,6 +162,10 @@ function createFileAdapter(dir) {
 let currentAdapter = null;
 
 function loadInitialAdapter() {
+  // Demo mode is an isolated deployment and must never load production config.
+  if (String(process.env.DEMO_MODE || '').toLowerCase() === 'true') {
+    return createSQLiteAdapter(process.env.DEMO_SQLITE_PATH);
+  }
   const saved = readSavedConfig();
   if (saved && saved.kind === 'postgres' && saved.url) {
     return createPostgresAdapter(saved.url);
